@@ -76,6 +76,10 @@ La pantalla **Inicio** es un tablero de widgets: Hoy, Calendario, Diario, Pomodo
 - **Diario** escribe en `Diario/AAAA-MM-DD.md`: se indexa como cualquier nota, así Claude lo puede buscar.
 - **Temas:** en Ajustes › Apariencia elegís Oscuro, Claro o Negro y el color de acento.
 
+### Widgets nativos del sistema
+
+También hay widgets de escritorio de verdad que muestran la agenda: un plasmoid para **KDE Plasma** (Linux) y un widget del **panel de Windows 11**. El de **macOS** (WidgetKit) está en camino. Cómo instalarlos: [`widgets/README.md`](widgets/README.md).
+
 ### Hacer tu propio widget
 
 Creá un archivo en `desktop/src/widgets/plugins/` (mirá `reloj.ts`) y llamá a `registerWidget({ id, title, description, icon, window, mount })`. `mount(host, context)` recibe el elemento donde dibujar y devuelve una función de limpieza. Se carga solo al compilar.

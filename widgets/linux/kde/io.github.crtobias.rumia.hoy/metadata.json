@@ -1,0 +1,17 @@
+{
+  "KPlugin": {
+    "Id": "io.github.crtobias.rumia.hoy",
+    "Name": "Rumia · Hoy",
+    "Name[es]": "Rumia · Hoy",
+    "Description": "Today's tasks and events from Rumia. Claude can add to it too.",
+    "Description[es]": "Tus tareas y eventos de hoy en Rumia. Claude también puede sumar cosas.",
+    "Icon": "view-calendar-day",
+    "Authors": [{ "Name": "crtobias" }],
+    "Category": "Date and Time",
+    "License": "MIT",
+    "Version": "0.1.0",
+    "Website": "https://github.com/crtobias/rumia"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,46 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "ColumnSet",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "stretch",
+          "items": [
+            { "type": "TextBlock", "text": "Hoy", "weight": "Bolder", "size": "Medium" },
+            { "type": "TextBlock", "text": "${date}", "isSubtle": true, "size": "Small", "spacing": "None" }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "auto",
+          "verticalContentAlignment": "Top",
+          "items": [{ "type": "TextBlock", "text": "${summary}", "isSubtle": true, "size": "Small" }]
+        }
+      ]
+    },
+    { "type": "TextBlock", "text": "${message}", "isSubtle": true, "wrap": true, "$when": "${message != ''}" },
+    {
+      "type": "Container",
+      "$data": "${items}",
+      "spacing": "Small",
+      "selectAction": { "type": "Action.Execute", "verb": "toggle", "data": { "id": "${id}", "done": "${done}" } },
+      "items": [
+        {
+          "type": "ColumnSet",
+          "columns": [
+            { "type": "Column", "width": "auto", "items": [{ "type": "TextBlock", "text": "${mark}" }] },
+            { "type": "Column", "width": "auto", "$when": "${time != ''}", "items": [{ "type": "TextBlock", "text": "${time}", "color": "Accent", "fontType": "Monospace" }] },
+            { "type": "Column", "width": "stretch", "items": [{ "type": "TextBlock", "text": "${title}", "isSubtle": "${done}" }] },
+            { "type": "Column", "width": "auto", "$when": "${byClaude}", "items": [{ "type": "TextBlock", "text": "Claude", "color": "Warning", "size": "Small" }] }
+          ]
+        }
+      ]
+    },
+    { "type": "Input.Text", "id": "entry", "placeholder": "Agregar… (18:00 Llamar a Martín)", "spacing": "Medium" }
+  ],
+  "actions": [{ "type": "Action.Execute", "title": "Agregar", "verb": "add" }]
+}
