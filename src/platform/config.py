@@ -1,0 +1,16 @@
+import os
+
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
+EMBED_URL = os.getenv("EMBED_URL", "http://localhost:11434/v1")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
+EMBED_API_KEY = os.getenv("EMBED_API_KEY", "")
+VISION_URL = os.getenv("VISION_URL", EMBED_URL)
+VISION_MODEL = os.getenv("VISION_MODEL", "qwen2.5vl:3b")
+S3_ENDPOINT = os.getenv("S3_ENDPOINT", "localhost:9000")
+S3_PUBLIC_URL = os.getenv("S3_PUBLIC_URL", "http://localhost:9000")
+S3_ACCESS_KEY = os.getenv("S3_ACCESS_KEY", "rag")
+S3_SECRET_KEY = os.getenv("S3_SECRET_KEY", "ragragrag")
+S3_BUCKET = os.getenv("S3_BUCKET", "documents")
+API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "http://localhost:8000")
+MCP_HOST = os.getenv("MCP_HOST", "127.0.0.1")
+MCP_PORT = int(os.getenv("MCP_PORT", "8001"))

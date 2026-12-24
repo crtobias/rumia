@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26242f"/>
+      <stop offset="1" stop-color="#16151b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff7a59" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff7a59" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#tile)"/>
+  <g stroke="#3b3947" stroke-width="22" stroke-linecap="round" fill="none">
+    <path d="M512 552V196M512 552 204 730M512 552l308 178"/>
+  </g>
+  <g stroke="#ff7a59" stroke-width="30" stroke-linecap="round">
+    <path d="M410 700 330 420M410 700l300-300M410 700l262 72"/>
+  </g>
+  <g fill="#8e7dff">
+    <circle cx="330" cy="420" r="70"/>
+    <circle cx="710" cy="400" r="70"/>
+    <circle cx="672" cy="772" r="62"/>
+  </g>
+  <circle cx="410" cy="700" r="150" fill="url(#glow)"/>
+  <circle cx="410" cy="700" r="76" fill="#ff7a59"/>
+  <circle cx="410" cy="700" r="28" fill="#fff3ee"/>
+</svg>

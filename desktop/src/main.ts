@@ -1,0 +1,172 @@
+import { loadRecall, mountSettingsDialog } from "./settings/settings-dialog";
+import { shortName } from "./shared/colors";
+import { mountExplorer } from "./explorer/explorer";
+import { mountGraphView } from "./graph/graph-view";
+import { mountLiveView } from "./live/live-view";
+import { mountNoteView } from "./note/note-view";
+import { api, API_URL, type RagEvent } from "./shared/api";
+import { escapeHtml, h } from "./shared/dom";
+import { icon } from "./shared/icons";
+import { setState, state, subscribe, type View } from "./shared/store";
+import { mountSidebar } from "./sidebar/sidebar";
+
+const MAP_REFRESH_MS = 15000;
+const VERSION_POLL_MS = 3000;
+const MAP_REFETCH_WHILE_INDEXING_MS = 10000;
+const MAP_CHANGING_TOOLS = new Set(["add_document", "add_file", "reprocess_document"]);
+const MAX_EVENTS = 200;
+const MIN_EVENT_MS = 1600;
+const VIEWS: [View, string, string][] = [["note", "Documentos", "file"], ["graph", "Grafo y vector", "graph"], ["live", "En vivo", "live"]];
+
+let lastMapFetch = 0;
+
+async function refreshMap() {
+  const map = await api.map().catch(() => null);
+  lastMapFetch = performance.now();
+  if (!map) {
+    setState({ connected: false });
+    return;
+  }
+  const openDocument = state.openDocument ?? map.documents[0]?.id ?? null;
+  setState(map.version === state.map.version ? { connected: true, openDocument } : { map, connected: true, openDocument });
+}
+
+async function pollVersion() {
+  const current = await api.mapVersion().catch(() => null);
+  window.setTimeout(pollVersion, current?.pending ? VERSION_POLL_MS : MAP_REFRESH_MS);
+  if (!current) {
+    setState({ connected: false });
+    return;
+  }
+  if (current.pending !== state.pendingJobs || !state.connected) setState({ pendingJobs: current.pending, connected: true });
+  if (!state.settingsOpen) loadRecall();
+  const stale = current.version !== state.map.version;
+  const indexing = current.pending > 0;
+  if (stale && (!indexing || performance.now() - lastMapFetch > MAP_REFETCH_WHILE_INDEXING_MS)) await refreshMap();
+}
+
+const queue: number[] = [];
+let showingSince = 0;
+let queueTimer = 0;
+
+function playQueue() {
+  window.clearTimeout(queueTimer);
+  const wait = MIN_EVENT_MS - (performance.now() - showingSince);
+  if (wait > 0) {
+    queueTimer = window.setTimeout(playQueue, wait);
+    return;
+  }
+  const next = queue.shift();
+  if (next === undefined) return;
+  showingSince = performance.now();
+  setState({ activeEvent: next });
+  if (queue.length) queueTimer = window.setTimeout(playQueue, MIN_EVENT_MS);
+}
+
+function receive(event: RagEvent) {
+  if (state.events.some((item) => item.id === event.id)) return;
+  setState({ events: [...state.events, event].slice(-MAX_EVENTS), unseenLive: state.view !== "live" });
+  queue.push(event.id);
+  playQueue();
+  if (MAP_CHANGING_TOOLS.has(event.tool)) window.setTimeout(refreshMap, 3000);
+}
+
+async function connectEvents() {
+  const recent = await api.events().catch(() => []);
+  setState({ events: recent, activeEvent: recent.at(-1)?.id ?? null });
+  const stream = api.eventStream(recent.at(-1)?.id ?? 0);
+  stream.onopen = () => setState({ connected: true });
+  stream.onerror = () => setState({ connected: false });
+  stream.onmessage = (message) => receive(JSON.parse(message.data));
+}
+
+function mountRibbon(host: HTMLElement) {
+  host.className = "ribbon";
+  host.setAttribute("aria-label", "Vistas");
+  host.innerHTML = `${VIEWS.map(([view, label, iconName]) => `<button class="icon-btn" data-view="${view}" aria-label="${label}" title="${label}">${icon(iconName)}</button>`).join("")}<span class="grow"></span><button class="icon-btn" data-action="settings" aria-label="Ajustes" title="Ajustes">${icon("settings")}</button>`;
+  host.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("[data-action=settings]")) return setState({ settingsOpen: true });
+    const view = target.closest<HTMLElement>("[data-view]")?.dataset.view as View | undefined;
+    if (view) setState({ view });
+  });
+  const sync = () => host.querySelectorAll<HTMLElement>("[data-view]").forEach((button) => {
+    const view = button.dataset.view as View;
+    button.classList.toggle("is-active", view === state.view);
+    button.innerHTML = icon(VIEWS.find(([name]) => name === view)![2]) + (view === "live" && state.unseenLive ? '<span class="badge"></span>' : "");
+  });
+  subscribe(sync);
+  sync();
+}
+
+function mountTabs(host: HTMLElement) {
+  host.className = "tabs";
+  host.setAttribute("role", "tablist");
+  host.addEventListener("click", (event) => {
+    const view = (event.target as HTMLElement).closest<HTMLElement>("[data-view]")?.dataset.view as View | undefined;
+    if (view) setState({ view });
+  });
+  const sync = () => {
+    const documentName = state.map.documents.find((document) => document.id === state.openDocument)?.name ?? "Sin documento";
+    const labels: Record<View, string> = { note: escapeHtml(shortName(documentName)), graph: "Grafo y vector", live: `${state.unseenLive ? '<span class="dot blink"></span>' : ""}En vivo` };
+    host.innerHTML = VIEWS.map(([view]) => `<button class="tab ${view === state.view ? "is-active" : ""}" role="tab" aria-selected="${view === state.view}" data-view="${view}">${labels[view]}</button>`).join("");
+  };
+  subscribe((current, previous) => {
+    if (current.view !== previous.view || current.openDocument !== previous.openDocument || current.unseenLive !== previous.unseenLive || current.map !== previous.map) sync();
+  });
+  sync();
+}
+
+function mountStatusBar(host: HTMLElement) {
+  host.className = "statusbar";
+  const sync = () => {
+    const last = state.events.at(-1);
+    host.innerHTML = `
+      <span>${state.map.documents.length} documentos</span>
+      <span>${state.map.chunks.length} chunks</span>
+      ${state.recall ? `<button class="recall-pill" data-action="settings" title="Cambiar el recall">recall · top ${state.recall.top_k}${state.recall.max_distance !== null ? ` · ≤ ${state.recall.max_distance.toFixed(2)}` : ""}${state.recall.override_agent ? " · fijo" : ""}</button>` : ""}
+      ${state.pendingJobs ? `<span class="indexing">indexando · ${state.pendingJobs} en cola</span>` : ""}
+      <span>${last ? `último pedido: ${escapeHtml(last.tool)}` : "sin pedidos"}</span>
+      <span class="${state.connected ? "ok" : "bad"}">● ${state.connected ? `API ${new URL(API_URL).host}` : "sin conexión con la API"}</span>`;
+  };
+  subscribe(sync);
+  sync();
+}
+
+function mountApp(root: HTMLElement) {
+  root.className = "app";
+  const workspace = h("div", "workspace");
+  const ribbon = h("nav");
+  const explorer = h("aside");
+  const main = h("main", "main");
+  const tabs = h("div");
+  const views: Record<View, HTMLElement> = { note: h("section", "view"), graph: h("section", "view"), live: h("section", "view") };
+  const sidebar = h("aside");
+  const statusBar = h("footer");
+  main.append(tabs, ...Object.values(views));
+  workspace.append(ribbon, explorer, main, sidebar);
+  root.append(workspace, statusBar);
+
+  mountRibbon(ribbon);
+  mountExplorer(explorer, refreshMap);
+  mountTabs(tabs);
+  mountNoteView(views.note);
+  mountGraphView(views.graph);
+  mountLiveView(views.live);
+  mountSidebar(sidebar);
+  mountStatusBar(statusBar);
+  mountSettingsDialog();
+  statusBar.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement).closest("[data-action=settings]")) setState({ settingsOpen: true });
+  });
+
+  const showView = () => Object.entries(views).forEach(([name, element]) => { element.style.display = name === state.view ? "" : "none"; });
+  subscribe((current, previous) => { if (current.view !== previous.view) showView(); });
+  showView();
+}
+
+mountApp(document.querySelector<HTMLElement>("#app")!);
+refreshMap();
+connectEvents();
+loadRecall();
+pollVersion();

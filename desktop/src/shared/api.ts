@@ -1,0 +1,46 @@
+export const API_URL_STORAGE_KEY = "rumia.apiUrl";
+export const DEFAULT_API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
+export const API_URL = (localStorage.getItem(API_URL_STORAGE_KEY) || DEFAULT_API_URL).replace(/\/$/, "");
+
+export type DocumentSummary = { id: number; name: string; mime: string; chunks: number; status?: string; kind?: string };
+export type MapChunk = { id: number; document_id: number; position: number; preview: string; xyz: [number, number, number] };
+export type DocumentLink = { source: number; target: number; similarity: number; kind?: "link" | "similar" };
+export type RagMap = { version?: string; dims?: number; documents: DocumentSummary[]; chunks: MapChunk[]; links: DocumentLink[] };
+export type Recall = { top_k: number; max_distance: number | null; override_agent: boolean; max_top_k: number };
+export type MapVersion = { version: string; pending: number };
+export type UploadResult = { document_id: number; status: "pending" | "updated" | "unchanged" };
+export type Chunk = { id: number; position: number; kind: string; text: string; location: Record<string, unknown> };
+export type SimilarChunk = { id: number; document_id: number; document: string; position: number; text: string; distance: number };
+export type SearchHit = { id: number; document_id: number; document: string; text: string; distance: number };
+export type RagEvent = {
+  id: number; source: string; tool: string; args: Record<string, unknown>; summary: string;
+  chunk_ids: number[]; scores: number[]; duration_ms: number; created_at: string;
+  query_xyz: [number, number, number] | null;
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, init);
+  if (!response.ok) throw new Error(`${response.status} ${path}`);
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const api = {
+  map: () => request<RagMap>("/map"),
+  mapVersion: () => request<MapVersion>("/map/version"),
+  documents: () => request<DocumentSummary[]>("/documents"),
+  chunks: (documentId: number) => request<Chunk[]>(`/documents/${documentId}/chunks`),
+  similar: (documentId: number) => request<SimilarChunk[]>(`/documents/${documentId}/similar?limit=6`),
+  search: (query: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(query)}`),
+  recall: () => request<Recall>("/settings/recall"),
+  saveRecall: (values: Partial<Recall>) => request<Recall>("/settings/recall", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
+  }),
+  events: () => request<RagEvent[]>("/events?limit=40"),
+  upload: (file: File, path = file.name) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("path", path);
+    return request<UploadResult>("/documents", { method: "POST", body: form });
+  },
+  eventStream: (after: number) => new EventSource(`${API_URL}/events/stream?after=${after}`),
+};

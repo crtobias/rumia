@@ -1,0 +1,143 @@
+<p align="center">
+  <img src="brand/logo.svg" width="96" alt="Rumia">
+</p>
+
+<h1 align="center">Rumia</h1>
+
+<p align="center"><b>RAG local para agentes, que se ve.</b><br>
+Tus notas en un grafo y en un cubo 3D, y cada búsqueda de tu agente animada en vivo.</p>
+
+> **English:** Rumia is a local RAG backend (Postgres + pgvector + Ollama) with an MCP server for agents like Claude, plus an Obsidian-style desktop app that shows your notes as a graph and as a 3D vector space, and animates every search your agent makes in real time. You can change the recall (top-K, max distance) and watch what changes. The UI is in Spanish for now.
+
+![Nota con sus chunks, grafo local y vector 3D](docs/screenshots/nota.jpg)
+
+## Qué es
+
+Rumia guarda tus documentos, los corta en chunks, los pasa a vectores con un modelo local y le da a tu agente los pedazos más parecidos a lo que pregunta. No responde preguntas: eso lo hace el agente que se conecta (Claude Code u otro cliente MCP).
+
+Está pensada para **entender cómo funciona un RAG de verdad**:
+
+- **Ves la búsqueda.** Cada vez que el agente busca, la pregunta aparece como una estrella en el cubo y salen rayos hacia los chunks que volvieron, con su distancia.
+- **Tocás el recall.** Cambiás cuántos chunks devuelve cada búsqueda (de 1 a 100) y una distancia máxima, y lo probás ahí mismo. Podés forzar ese número aunque el agente pida otro.
+- **Todo local.** Postgres, Ollama y la app corren en tu máquina. Nada sale de tu computadora.
+
+| | |
+|---|---|
+| ![Grafo y vector lado a lado](docs/screenshots/grafo-y-vector.jpg) | ![Claude buscando en vivo](docs/screenshots/en-vivo.jpg) |
+| **Grafo y vector:** los `[[links]]` de tus notas, el parecido entre documentos y la nube 3D, lado a lado. | **En vivo:** lo que pide el agente por MCP. Acá pidió 3 chunks y el recall forzado le dio 8. |
+
+![Ajustes de recall](docs/screenshots/ajustes-recall.jpg)
+
+## Probarlo en 5 minutos
+
+Necesitás [Docker](https://docs.docker.com/get-docker/), [Ollama](https://ollama.com), Node 22+ y [Rust](https://rustup.rs) para la app de escritorio.
+
+1. Bajá el modelo de embeddings:
+
+   ```bash
+   ollama pull bge-m3
+   ```
+
+2. Levantá el backend (Postgres, storage S3, API, MCP y 2 workers):
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Abrí la app:
+
+   ```bash
+   cd desktop && npm install && npm run tauri dev
+   ```
+
+   Sin Rust también anda en el navegador: `npm run dev` y abrí http://localhost:1420.
+
+4. Importá la carpeta `examples/notes` con el botón de carpeta del explorador. Son 12 notas que explican RAG (chunking, embeddings, top-K, reranking…), así que mientras probás, aprendés.
+
+5. Conectá tu agente. El repo trae un `.mcp.json`: abrí Claude Code en esta carpeta, aceptá el servidor `rumia` y pedile *"buscá en rumia qué es el reranking"*. Mirá la pestaña **En vivo**.
+
+¿Solo querés el navegador? La API sirve una interfaz web simple en http://localhost:8000 y la documentación de endpoints en http://localhost:8000/docs.
+
+## Cambiar el recall
+
+1. Abrí **Ajustes** (engranaje abajo a la izquierda, o el botón `recall · top N` de la barra de abajo).
+2. **Chunks por búsqueda (top-K):** cuántos chunks vuelven. Por defecto 5.
+3. **Descartar los que estén lejos:** corta por distancia coseno (0 = idéntico, 1 = nada que ver).
+4. **Usar este top-K aunque el agente pida otro número:** fuerza el valor también en las búsquedas por MCP.
+5. **Probar el recall:** escribí una pregunta y mirá en qué puesto aparece la nota que esperabas.
+
+Se guarda en el servidor (`GET/PUT /settings/recall`), así que vale para la app y para el agente.
+
+## Medir si mejoró
+
+`examples/eval.py` corre 10 preguntas sobre las notas de ejemplo y te da Hit@1, Hit@3, Hit@5 y MRR:
+
+```bash
+python3 examples/eval.py http://localhost:8000
+```
+
+Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una nota, con top-5 aparecen todas. Cambiá el modelo, el chunking o las notas y volvé a medir.
+
+## Cómo funciona
+
+1. `POST /documents` guarda el archivo en el storage (S3) y crea un **job** `pending`. Responde enseguida.
+2. Un **worker** toma el job con `FOR UPDATE SKIP LOCKED`: con varios workers, cada uno agarra uno distinto.
+3. El worker **parsea** (PDF o texto), **corta en chunks** (por títulos en markdown, por párrafos en PDF), pide los **embeddings** a Ollama y guarda cada chunk con su vector.
+4. `GET /search` y la tool MCP `search_chunks` pasan la pregunta a vector y devuelven los chunks más cercanos según el recall elegido.
+5. Cada búsqueda queda en `events` y la app la recibe al instante por SSE (`/events/stream`).
+
+| Capa | Dónde |
+|---|---|
+| Rutas HTTP | `src/modules/*/http.py` |
+| Reglas | `src/modules/*/service.py` |
+| SQL | `src/modules/*/repo.py` |
+| Cola de jobs y worker | `src/modules/ingest/` |
+| Recall | `src/modules/settings/` |
+| Grafo y proyección 3D (PCA) | `src/modules/map/` |
+| MCP para agentes | `src/mcp_server.py` |
+| Tablas | `db/schema.sql` |
+| App de escritorio (Tauri + three.js + d3-force) | `desktop/` |
+
+### Tools MCP
+
+`search_chunks`, `read_document`, `list_documents`, `add_document`, `add_file`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
+
+### Endpoints
+
+- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
+- Búsqueda y recall: `GET /search?q=` · `GET /settings/recall` · `PUT /settings/recall`
+- Mapa: `GET /map` · `GET /map/version` · `GET /documents/{id}/similar`
+- Eventos: `GET /events` · `GET /events/stream`
+
+## Configuración
+
+Todo tiene un valor por defecto. Para cambiarlo, exportá la variable antes de `docker compose up` o ponela en un `.env` al lado del `docker-compose.yml`.
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `EMBED_MODEL` | `bge-m3` | Modelo de embeddings en Ollama |
+| `EMBED_URL` | `http://host.docker.internal:11434/v1` | Cualquier API de embeddings estilo OpenAI |
+| `EMBED_API_KEY` | vacío | Si tu servicio de embeddings pide clave |
+| `API_PORT` · `MCP_PORT` | `8000` · `8001` | Puertos de la API y del MCP |
+| `DB_PORT` | `5433` | Puerto de Postgres en tu máquina |
+| `STORAGE_PORT` · `STORAGE_CONSOLE_PORT` | `9000` · `9001` | Storage S3 (RustFS) |
+
+La columna de vectores es `vector(1024)`, el tamaño de `bge-m3`. Si usás un modelo con otro tamaño, cambiala en `db/schema.sql` y reprocesá todo con `POST /documents/reprocess`. Si cambiás el puerto de la API, cambiá también la URL en **Ajustes → Conexión** de la app.
+
+## Armar el instalador
+
+```bash
+cd desktop && npm run tauri build
+```
+
+Queda en `desktop/src-tauri/target/release/bundle/` (`.app` y `.dmg` en Mac, `.msi` en Windows, `.deb` y `.AppImage` en Linux). Cada sistema se arma en su propia máquina.
+
+## Qué falta
+
+- Búsqueda híbrida (full-text + vectores) y reranking.
+- Imágenes: el parser las describe con un modelo de visión (`qwen2.5vl:3b`), pero todavía no está probado a fondo.
+- Interfaz en inglés.
+
+## Licencia
+
+[MIT](LICENSE)

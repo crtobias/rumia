@@ -1,0 +1,79 @@
+import base64
+
+from mcp.server.mcpserver import MCPServer
+
+from src.modules.documents import service as documents
+from src.modules.events import service as events
+from src.modules.events.service import tracked
+from src.modules.ingest.chunker import STRATEGIES
+from src.modules.search import service as search
+from src.modules.settings import service as settings
+from src.platform.config import MCP_HOST, MCP_PORT
+
+mcp = MCPServer("rumia")
+
+
+@mcp.tool()
+def search_chunks(query: str, limit: int | None = None) -> list[dict]:
+    """Busca los fragmentos más parecidos a la consulta (menor distance = más parecido).
+    Sin limit usa el recall que eligió la persona en la app (top-K y distancia máxima);
+    si la app fuerza su recall, se ignora el limit. Cada fragmento trae su ubicación (página o título),
+    open_url para abrir el original en ese lugar y storage_url para bajarlo del storage."""
+    return search.traced_search("claude", "search_chunks", query, limit)
+
+
+@mcp.tool()
+@tracked("claude")
+def list_chunking_strategies() -> dict:
+    """Lista las formas de cortar documentos (chunking) con sus parámetros: [valor por defecto, mínimo, máximo]."""
+    return STRATEGIES
+
+
+@mcp.tool()
+@tracked("claude")
+def add_document(name: str, text: str, chunking: dict | None = None) -> dict:
+    """Carga un texto como documento nuevo (usá .md en el nombre para markdown).
+    chunking ejemplo: {"strategy": "markdown", "level": 2}. Un worker lo procesa en segundo plano."""
+    return documents.upload(name, text.encode(), None, chunking)
+
+
+@mcp.tool()
+@tracked("claude")
+def add_file(name: str, content_base64: str, mime: str = "", chunking: dict | None = None) -> dict:
+    """Sube un archivo (pdf, md, txt, json, imagen...) en base64. Se guarda en el storage (S3) y se indexa.
+    Las imágenes las describe un modelo de visión local."""
+    return documents.upload(name, base64.b64decode(content_base64), mime or None, chunking)
+
+
+@mcp.tool()
+@tracked("claude")
+def preview_chunking(document_id: int, chunking: dict) -> dict:
+    """Muestra cómo quedaría cortado un documento con otro chunking, sin guardar nada."""
+    return documents.preview_document(document_id, chunking) or {"error": "Documento no encontrado"}
+
+
+@mcp.tool()
+@tracked("claude")
+def reprocess_document(document_id: int, chunking: dict | None = None) -> dict:
+    """Vuelve a cortar e indexar un documento, opcionalmente con otro chunking."""
+    return documents.reprocess(document_id, chunking) or {"error": "Documento no encontrado"}
+
+
+@mcp.tool()
+@tracked("claude")
+def read_document(document_id: int, max_chars: int = 20000) -> dict:
+    """Lee el texto completo de un documento (o la descripción si es imagen) con sus links al original."""
+    return documents.read_text(document_id, max_chars) or {"error": "Documento no encontrado"}
+
+
+@mcp.tool()
+@tracked("claude")
+def list_documents() -> list[dict]:
+    """Lista los documentos con su estado, chunking, cantidad de chunks y links al storage."""
+    return documents.list_documents()
+
+
+if __name__ == "__main__":
+    events.ensure_table()
+    settings.ensure_table()
+    mcp.run("streamable-http", host=MCP_HOST, port=MCP_PORT)

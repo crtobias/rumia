@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rumia</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <strong class="brand">Rumia</strong>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-view="upload">Subir</button>
+      <button class="tab" data-view="documents">Documentos</button>
+      <button class="tab" data-view="search">Buscar</button>
+    </nav>
+    <a class="ghost-link" href="http://localhost:9001" target="_blank" rel="noreferrer">Storage</a>
+  </header>
+
+  <main>
+    <section class="view is-active" id="view-upload">
+      <div class="split">
+        <aside class="panel">
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="file-input" multiple hidden>
+            <span class="dropzone-title">Arrastrá archivos acá</span>
+            <span class="muted">o tocá para elegir · pdf, md, txt, json, imágenes</span>
+          </label>
+          <ul class="file-list" id="file-list"></ul>
+          <div class="empty muted" id="file-empty">Todavía no elegiste archivos.</div>
+          <button class="primary" id="upload-all" disabled>Subir archivos</button>
+        </aside>
+        <div class="panel grow" id="chunk-editor">
+          <div class="empty muted">Elegí un archivo para ver cómo se corta.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-documents">
+      <div class="split">
+        <aside class="panel">
+          <ul class="doc-list" id="doc-list"></ul>
+          <div class="empty muted" id="doc-empty">No hay documentos. Subí uno en la pestaña Subir.</div>
+        </aside>
+        <div class="panel grow" id="doc-detail">
+          <div class="empty muted">Elegí un documento.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-search">
+      <form class="search-bar" id="search-form">
+        <input id="search-input" placeholder="¿Qué buscás?" autocomplete="off">
+        <button class="primary">Buscar</button>
+      </form>
+      <div class="split">
+        <div class="panel results" id="results">
+          <div class="empty muted">Escribí una consulta.</div>
+        </div>
+        <div class="panel grow" id="result-preview">
+          <div class="empty muted">Tocá un resultado para ver el original.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
