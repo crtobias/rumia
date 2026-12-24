@@ -68,6 +68,10 @@ Necesitás [Docker](https://docs.docker.com/get-docker/), [Ollama](https://ollam
 
 Se guarda en el servidor (`GET/PUT /settings/recall`), así que vale para la app y para el agente.
 
+## Editar una nota
+
+En una nota de markdown o texto, tocá **Editar**, cambiá lo que quieras y guardá con **Guardar y reindexar** (o ⌘S / Ctrl+S). Rumia borra los chunks viejos, vuelve a cortar la nota y calcula los embeddings de nuevo, así que cambia su lugar en el cubo y en las búsquedas. Lo que editás es la copia que guarda Rumia, no el archivo original de tu carpeta. El agente puede hacer lo mismo con la tool MCP `update_document`.
+
 ## Medir si mejoró
 
 `examples/eval.py` corre 10 preguntas sobre las notas de ejemplo y te da Hit@1, Hit@3, Hit@5 y MRR:
@@ -100,11 +104,11 @@ Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una no
 
 ### Tools MCP
 
-`search_chunks`, `read_document`, `list_documents`, `add_document`, `add_file`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
+`search_chunks`, `read_document`, `list_documents`, `add_document`, `add_file`, `update_document`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
 
 ### Endpoints
 
-- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
+- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents/{id}/raw` · `PUT /documents/{id}/text` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
 - Búsqueda y recall: `GET /search?q=` · `GET /settings/recall` · `PUT /settings/recall`
 - Mapa: `GET /map` · `GET /map/version` · `GET /documents/{id}/similar`
 - Eventos: `GET /events` · `GET /events/stream`

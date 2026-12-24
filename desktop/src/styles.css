@@ -225,3 +225,13 @@ dialog.settings::backdrop { background: rgba(10, 10, 12, .6); }
 .cube-hover-rank { font: 11.5px var(--mono); color: var(--live); }
 .cube-hover-text { color: #c4c4c4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .cube-hover-hint { font-size: 11px; color: var(--muted); }
+.note-bar .edit-note { margin-left: auto; flex: 0 0 auto; }
+.note-bar .edit-note + label { margin-left: 0; }
+.note-editor { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 150px); min-height: 320px; }
+.note-editor-bar { display: flex; align-items: center; gap: 8px; }
+.note-editor-bar .hint { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-editor textarea { flex: 1 1 auto; width: 100%; resize: none; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); color: #e8e8e8; font: 14px/1.65 var(--mono); outline: none; }
+.note-editor textarea:focus { border-color: var(--accent); }
+.pill-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pill-btn.primary:disabled { opacity: .6; }
+.note-editor-bar .pill-btn { white-space: nowrap; flex: 0 0 auto; }

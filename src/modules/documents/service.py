@@ -53,6 +53,30 @@ def upload(name: str, file: bytes, mime: str | None = None, chunking: dict | Non
             **document_links(document_id, storage_key)}
 
 
+EDITABLE_KINDS = ("markdown", "text")
+
+
+def raw_text(document_id: int) -> dict | None:
+    document = get_document(document_id)
+    if not document:
+        return None
+    if document["kind"] not in EDITABLE_KINDS:
+        raise ValueError("Solo se pueden editar notas de texto o markdown")
+    return {"document_id": document_id, "name": document["name"],
+            "text": storage.get(document["storage_key"]).decode("utf-8", errors="replace")}
+
+
+def update_text(document_id: int, text: str) -> dict | None:
+    document = get_document(document_id)
+    if not document:
+        return None
+    if document["kind"] not in EDITABLE_KINDS:
+        raise ValueError("Solo se pueden editar notas de texto o markdown")
+    if not text.strip():
+        raise ValueError("La nota no puede quedar vacía")
+    return upload(document["name"], text.encode(), document["mime"])
+
+
 def reprocess_all() -> int:
     with connect() as conn:
         documents = repo.list_documents(conn)

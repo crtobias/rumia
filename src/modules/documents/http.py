@@ -16,6 +16,10 @@ class TextDocument(BaseModel):
     chunking: dict | None = None
 
 
+class EditedText(BaseModel):
+    text: str
+
+
 class Reprocess(BaseModel):
     chunking: dict | None = None
 
@@ -56,6 +60,16 @@ async def upload(file: UploadFile, chunking: str | None = Form(None), path: str 
 @router.post("/documents/text", status_code=202)
 def upload_text(body: TextDocument):
     return checked(lambda: service.upload(body.name, body.text.encode(), None, body.chunking))
+
+
+@router.get("/documents/{document_id}/raw")
+def raw_text(document_id: int):
+    return checked(lambda: service.raw_text(document_id)) or not_found()
+
+
+@router.put("/documents/{document_id}/text", status_code=202)
+def update_text(document_id: int, body: EditedText):
+    return checked(lambda: service.update_text(document_id, body.text)) or not_found()
 
 
 @router.post("/documents/reprocess", status_code=202)

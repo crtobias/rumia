@@ -1,6 +1,7 @@
 import { api, type Chunk } from "../shared/api";
 import { colorForDocument, documentKind, shortName } from "../shared/colors";
 import { escapeHtml, toast } from "../shared/dom";
+import { EDITABLE_KINDS, openEditor } from "./note-editor";
 import { setState, state, subscribe } from "../shared/store";
 
 const FLASH_MS = 2200;
@@ -39,14 +40,29 @@ function tint(color: string, alpha: string) {
 export function mountNoteView(host: HTMLElement) {
   host.innerHTML = `
     <div class="note-bar"><span class="path"></span>
+      <button class="pill-btn edit-note" hidden>Editar</button>
       <label>Ver chunks <input type="checkbox" checked></label>
     </div>
     <div class="note-scroll"><article class="note"></article></div>`;
   const path = host.querySelector<HTMLElement>(".path")!;
   const article = host.querySelector<HTMLElement>(".note")!;
   const toggle = host.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+  const editButton = host.querySelector<HTMLButtonElement>(".edit-note")!;
   let loadedFor: number | null = null;
   let chunks: Chunk[] = [];
+  let editing = false;
+
+  function stopEditing() {
+    editing = false;
+    load();
+  }
+
+  editButton.addEventListener("click", () => {
+    if (loadedFor === null || editing) return;
+    editing = true;
+    editButton.hidden = true;
+    openEditor(article, { documentId: loadedFor, oldChunks: chunks, onDone: stopEditing });
+  });
 
   toggle.addEventListener("change", () => setState({ showChunkTints: toggle.checked }));
   article.addEventListener("click", (event) => {
@@ -59,15 +75,18 @@ export function mountNoteView(host: HTMLElement) {
   });
 
   async function load() {
+    if (editing) return;
     const documentId = state.openDocument;
     const summary = state.map.documents.find((document) => document.id === documentId);
     if (!summary) {
       path.textContent = "";
       article.innerHTML = `<p class="empty">Elegí un documento del explorador, o subí uno.</p>`;
       loadedFor = null;
+      editButton.hidden = true;
       return;
     }
     loadedFor = summary.id;
+    editButton.hidden = !EDITABLE_KINDS.includes(documentKind(summary.name, summary.mime));
     path.textContent = summary.name.includes("/") ? summary.name.split("/").slice(0, -1).join(" / ") : documentKind(summary.name, summary.mime);
     chunks = await api.chunks(summary.id).catch(() => []);
     if (loadedFor !== summary.id) return;
@@ -92,6 +111,7 @@ export function mountNoteView(host: HTMLElement) {
   }
 
   subscribe((current, previous) => {
+    if (current.openDocument !== previous.openDocument && editing) editing = false;
     if (current.openDocument !== previous.openDocument || current.map !== previous.map) load();
     if (current.showChunkTints !== previous.showChunkTints) {
       toggle.checked = current.showChunkTints;

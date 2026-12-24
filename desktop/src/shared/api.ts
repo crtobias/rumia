@@ -32,6 +32,10 @@ export const api = {
   similar: (documentId: number) => request<SimilarChunk[]>(`/documents/${documentId}/similar?limit=6`),
   search: (query: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(query)}`),
   recall: () => request<Recall>("/settings/recall"),
+  rawText: (documentId: number) => request<{ text: string }>(`/documents/${documentId}/raw`),
+  saveText: (documentId: number, text: string) => request<UploadResult>(`/documents/${documentId}/text`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+  }),
   saveRecall: (values: Partial<Recall>) => request<Recall>("/settings/recall", {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
   }),

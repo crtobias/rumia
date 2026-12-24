@@ -47,6 +47,17 @@ def add_file(name: str, content_base64: str, mime: str = "", chunking: dict | No
 
 @mcp.tool()
 @tracked("claude")
+def update_document(document_id: int, text: str) -> dict:
+    """Reemplaza el texto completo de una nota (markdown o texto). Se borran sus chunks viejos
+    y un worker la vuelve a cortar y embeber."""
+    try:
+        return documents.update_text(document_id, text) or {"error": "Documento no encontrado"}
+    except ValueError as error:
+        return {"error": str(error)}
+
+
+@mcp.tool()
+@tracked("claude")
 def preview_chunking(document_id: int, chunking: dict) -> dict:
     """Muestra cómo quedaría cortado un documento con otro chunking, sin guardar nada."""
     return documents.preview_document(document_id, chunking) or {"error": "Documento no encontrado"}
