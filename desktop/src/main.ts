@@ -9,6 +9,12 @@ import { escapeHtml, h } from "./shared/dom";
 import { icon } from "./shared/icons";
 import { setState, state, subscribe, type View } from "./shared/store";
 import { mountSidebar } from "./sidebar/sidebar";
+import { startTheme } from "./shared/theme";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri, onBroadcast } from "./shared/bridge";
+import { mountHomeView } from "./widgets/home-view";
+import { reopenPopouts } from "./widgets/popout";
+import { mountWidgetWindow } from "./widgets/widget-window";
 
 const MAP_REFRESH_MS = 15000;
 const VERSION_POLL_MS = 3000;
@@ -16,7 +22,7 @@ const MAP_REFETCH_WHILE_INDEXING_MS = 10000;
 const MAP_CHANGING_TOOLS = new Set(["add_document", "add_file", "reprocess_document"]);
 const MAX_EVENTS = 200;
 const MIN_EVENT_MS = 1600;
-const VIEWS: [View, string, string][] = [["note", "Documentos", "file"], ["graph", "Grafo y vector", "graph"], ["live", "En vivo", "live"]];
+const VIEWS: [View, string, string][] = [["home", "Inicio", "home"], ["note", "Documentos", "file"], ["graph", "Grafo y vector", "graph"], ["live", "En vivo", "live"]];
 
 let lastMapFetch = 0;
 
@@ -108,7 +114,7 @@ function mountTabs(host: HTMLElement) {
   });
   const sync = () => {
     const documentName = state.map.documents.find((document) => document.id === state.openDocument)?.name ?? "Sin documento";
-    const labels: Record<View, string> = { note: escapeHtml(shortName(documentName)), graph: "Grafo y vector", live: `${state.unseenLive ? '<span class="dot blink"></span>' : ""}En vivo` };
+    const labels: Record<View, string> = { home: "Inicio", note: escapeHtml(shortName(documentName)), graph: "Grafo y vector", live: `${state.unseenLive ? '<span class="dot blink"></span>' : ""}En vivo` };
     host.innerHTML = VIEWS.map(([view]) => `<button class="tab ${view === state.view ? "is-active" : ""}" role="tab" aria-selected="${view === state.view}" data-view="${view}">${labels[view]}</button>`).join("");
   };
   subscribe((current, previous) => {
@@ -140,7 +146,7 @@ function mountApp(root: HTMLElement) {
   const explorer = h("aside");
   const main = h("main", "main");
   const tabs = h("div");
-  const views: Record<View, HTMLElement> = { note: h("section", "view"), graph: h("section", "view"), live: h("section", "view") };
+  const views: Record<View, HTMLElement> = { home: h("section", "view"), note: h("section", "view"), graph: h("section", "view"), live: h("section", "view") };
   const sidebar = h("aside");
   const statusBar = h("footer");
   main.append(tabs, ...Object.values(views));
@@ -153,6 +159,7 @@ function mountApp(root: HTMLElement) {
   mountNoteView(views.note);
   mountGraphView(views.graph);
   mountLiveView(views.live);
+  mountHomeView(views.home);
   mountSidebar(sidebar);
   mountStatusBar(statusBar);
   mountSettingsDialog();
@@ -165,8 +172,25 @@ function mountApp(root: HTMLElement) {
   showView();
 }
 
-mountApp(document.querySelector<HTMLElement>("#app")!);
-refreshMap();
-connectEvents();
-loadRecall();
-pollVersion();
+function followWidgets() {
+  onBroadcast((message) => {
+    if (message.type === "open-document") setState({ view: "note", openDocument: message.documentId });
+    else if (message.type === "open-view") setState({ view: message.view as View });
+    else return;
+    if (isTauri()) getCurrentWindow().setFocus().catch(() => undefined);
+  });
+}
+
+const root = document.querySelector<HTMLElement>("#app")!;
+const widgetId = new URLSearchParams(location.search).get("widget");
+startTheme();
+if (widgetId) mountWidgetWindow(root, widgetId);
+else {
+  mountApp(root);
+  refreshMap();
+  connectEvents();
+  loadRecall();
+  pollVersion();
+  followWidgets();
+  reopenPopouts();
+}

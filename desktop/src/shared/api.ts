@@ -8,6 +8,7 @@ export type DocumentLink = { source: number; target: number; similarity: number;
 export type RagMap = { version?: string; dims?: number; documents: DocumentSummary[]; chunks: MapChunk[]; links: DocumentLink[] };
 export type Recall = { top_k: number; max_distance: number | null; override_agent: boolean; max_top_k: number };
 export type MapVersion = { version: string; pending: number };
+export type AgendaItem = { id: number; title: string; day: string; time: string | null; done: boolean; created_by: string };
 export type UploadResult = { document_id: number; status: "pending" | "updated" | "unchanged" };
 export type Chunk = { id: number; position: number; kind: string; text: string; location: Record<string, unknown> };
 export type SimilarChunk = { id: number; document_id: number; document: string; position: number; text: string; distance: number };
@@ -40,6 +41,18 @@ export const api = {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
   }),
   events: () => request<RagEvent[]>("/events?limit=40"),
+  findDocument: (name: string) => request<{ id: number; name: string }>(`/documents/find?name=${encodeURIComponent(name)}`),
+  addText: (name: string, text: string) => request<UploadResult>("/documents/text", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, text }),
+  }),
+  agenda: (start: string, end = start) => request<AgendaItem[]>(`/agenda?start=${start}&end=${end}`),
+  addAgenda: (item: { title: string; day: string; time: string | null }) => request<AgendaItem>("/agenda", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item),
+  }),
+  changeAgenda: (id: number, values: Partial<AgendaItem>) => request<AgendaItem>(`/agenda/${id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
+  }),
+  deleteAgenda: (id: number) => request<void>(`/agenda/${id}`, { method: "DELETE" }),
   upload: (file: File, path = file.name) => {
     const form = new FormData();
     form.append("file", file);

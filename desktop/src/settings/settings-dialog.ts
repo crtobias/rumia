@@ -2,6 +2,7 @@ import { api, API_URL, API_URL_STORAGE_KEY, DEFAULT_API_URL, type Recall, type S
 import { shortName } from "../shared/colors";
 import { escapeHtml, h, toast } from "../shared/dom";
 import { setState, state, subscribe } from "../shared/store";
+import { ACCENTS, applyAppearance, loadAppearance, THEMES } from "../shared/theme";
 
 const SAVE_DELAY_MS = 350;
 const DEFAULT_MAX_DISTANCE = 0.5;
@@ -17,6 +18,15 @@ export function mountSettingsDialog() {
   dialog.innerHTML = `
     <form method="dialog" class="settings-body">
       <header><h2 id="settings-title">Ajustes</h2><button class="icon-btn small" value="close" aria-label="Cerrar">✕</button></header>
+      <section>
+        <h3>Apariencia</h3>
+        <div class="theme-picker" role="radiogroup" aria-label="Tema">
+          ${THEMES.map(([value, label]) => `<label class="theme-option theme-${value}"><input type="radio" name="theme" value="${value}"><span class="theme-swatch"><i></i><i></i><i></i></span><span>${label}</span></label>`).join("")}
+        </div>
+        <div class="accent-picker" role="radiogroup" aria-label="Color de acento">
+          ${ACCENTS.map(([value, label]) => `<label class="accent-option" title="${label}"><input type="radio" name="accent" value="${value}" aria-label="${label}"><span style="background:${value}"></span></label>`).join("")}
+        </div>
+      </section>
       <section>
         <h3>Recall</h3>
         <p class="hint">Cuántos chunks devuelve cada búsqueda, la tuya y la de tu agente. Más chunks = más contexto, pero también más ruido.</p>
@@ -47,6 +57,19 @@ export function mountSettingsDialog() {
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const results = dialog.querySelector<HTMLOListElement>(".try-results")!;
   let saveTimer = 0;
+
+  function fillAppearance() {
+    const appearance = loadAppearance();
+    form.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((input) => { input.checked = input.value === appearance.theme; });
+    form.querySelectorAll<HTMLInputElement>('input[name="accent"]').forEach((input) => { input.checked = input.value === appearance.accent; });
+  }
+
+  form.addEventListener("change", (event) => {
+    const input = event.target as HTMLInputElement;
+    if (input.name !== "theme" && input.name !== "accent") return;
+    applyAppearance({ ...loadAppearance(), [input.name]: input.value });
+  });
+  fillAppearance();
 
   function fill(recall: Recall) {
     field("top_k").max = String(recall.max_top_k);

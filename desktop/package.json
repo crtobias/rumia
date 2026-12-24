@@ -9,6 +9,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "d3-force": "^3.0.1",
     "three": "^0.188.0"
   },

@@ -68,6 +68,18 @@ Necesitás [Docker](https://docs.docker.com/get-docker/), [Ollama](https://ollam
 
 Se guarda en el servidor (`GET/PUT /settings/recall`), así que vale para la app y para el agente.
 
+## Inicio, widgets y temas
+
+La pantalla **Inicio** es un tablero de widgets: Hoy, Calendario, Diario, Pomodoro, Claude y Año (y Reloj, de ejemplo). Con **Agregar widget** sumás, con la × quitás y arrastrando el título reordenás. El botón de la flechita saca un widget a su propia ventana en el escritorio; el pin la deja siempre arriba.
+
+- **Hoy y Calendario** usan la agenda de Rumia (`/agenda`). Claude la maneja por MCP con `agenda_list`, `agenda_add` y `agenda_update`, y lo que agenda aparece al instante.
+- **Diario** escribe en `Diario/AAAA-MM-DD.md`: se indexa como cualquier nota, así Claude lo puede buscar.
+- **Temas:** en Ajustes › Apariencia elegís Oscuro, Claro o Negro y el color de acento.
+
+### Hacer tu propio widget
+
+Creá un archivo en `desktop/src/widgets/plugins/` (mirá `reloj.ts`) y llamá a `registerWidget({ id, title, description, icon, window, mount })`. `mount(host, context)` recibe el elemento donde dibujar y devuelve una función de limpieza. Se carga solo al compilar.
+
 ## Editar una nota
 
 En una nota de markdown o texto, tocá **Editar**, cambiá lo que quieras y guardá con **Guardar y reindexar** (o ⌘S / Ctrl+S). Rumia borra los chunks viejos, vuelve a cortar la nota y calcula los embeddings de nuevo, así que cambia su lugar en el cubo y en las búsquedas. Lo que editás es la copia que guarda Rumia, no el archivo original de tu carpeta. El agente puede hacer lo mismo con la tool MCP `update_document`.
@@ -104,11 +116,12 @@ Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una no
 
 ### Tools MCP
 
-`search_chunks`, `read_document`, `list_documents`, `add_document`, `add_file`, `update_document`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
+`search_chunks`, `read_document`, `list_documents`, `add_document`, `add_file`, `update_document`, `agenda_list`, `agenda_add`, `agenda_update`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
 
 ### Endpoints
 
-- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents/{id}/raw` · `PUT /documents/{id}/text` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
+- Agenda: `GET /agenda?start&end` · `POST /agenda` · `PATCH /agenda/{id}` · `DELETE /agenda/{id}`
+- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents/find?name=` · `GET /documents/{id}/raw` · `PUT /documents/{id}/text` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
 - Búsqueda y recall: `GET /search?q=` · `GET /settings/recall` · `PUT /settings/recall`
 - Mapa: `GET /map` · `GET /map/version` · `GET /documents/{id}/similar`
 - Eventos: `GET /events` · `GET /events/stream`

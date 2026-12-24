@@ -117,6 +117,12 @@ def get_document(document_id: int) -> dict | None:
     return with_links(document) if document else None
 
 
+def find_by_name(name: str) -> dict | None:
+    with connect() as conn:
+        found = repo.find_by_name(conn, name)
+    return {"id": found["id"], "name": name} if found else None
+
+
 def list_documents() -> list[dict]:
     with connect() as conn:
         return [with_links(document) for document in repo.list_documents(conn)]

@@ -76,8 +76,8 @@ export function mountLiveView(host: HTMLElement) {
     }
     list.innerHTML = [...state.events].reverse().map((event) => `
       <button class="event ${event.id === state.activeEvent ? "is-active" : ""}" data-event="${event.id}">
-        <span class="row"><span class="swatch" style="width:8px;height:8px;flex-basis:8px;background:${event.id === state.activeEvent ? "var(--live)" : "#555"}"></span>
-          <span class="tool" style="color:${event.tool.startsWith("search") ? "#ffb39f" : event.tool === "read_document" ? "#9fd8c6" : "#c9c0ff"}">${escapeHtml(toolLabel(event))}</span>
+        <span class="row"><span class="swatch" style="width:8px;height:8px;flex-basis:8px;background:${event.id === state.activeEvent ? "var(--live)" : "var(--faint)"}"></span>
+          <span class="tool" style="color:${event.tool.startsWith("search") ? "var(--live-text)" : event.tool === "read_document" ? "var(--ok)" : "var(--accent-text)"}">${escapeHtml(toolLabel(event))}</span>
           <span class="time">${timeOf(event)}</span></span>
         <span class="args">${escapeHtml(describeArgs(event))}</span>
         <span class="sum">${escapeHtml(event.summary)} · ${event.duration_ms} ms</span>

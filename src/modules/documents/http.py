@@ -93,6 +93,11 @@ def list_documents():
     return service.list_documents()
 
 
+@router.get("/documents/find")
+def find_document(name: str):
+    return service.find_by_name(name) or not_found()
+
+
 @router.get("/documents/{document_id}")
 def get_document(document_id: int):
     return service.get_document(document_id) or not_found()

@@ -1,6 +1,6 @@
 import type { RagEvent, RagMap, Recall } from "./api";
 
-export type View = "note" | "graph" | "live";
+export type View = "home" | "note" | "graph" | "live";
 export type GraphMode = "graph" | "vector" | "both";
 
 export type State = {
@@ -26,7 +26,7 @@ const listeners = new Set<Listener>();
 
 export let state: State = {
   map: { documents: [], chunks: [], links: [] },
-  view: "note",
+  view: "home",
   graphMode: "both",
   openDocument: null,
   showChunkTints: true,

@@ -1,3 +1,4 @@
+import { colors, onThemeChange } from "../shared/theme";
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import type { DocumentLink, RagMap } from "../shared/api";
 import { colorForDocument, LIVE_COLOR } from "../shared/colors";
@@ -18,7 +19,6 @@ function shortName(path: string) {
 export type GraphFilters = { showChunks: boolean; showLabels: boolean; minSimilarity: number; focusDocument: number | null };
 export type GraphOptions = { compact: boolean; onPickDocument?: (documentId: number) => void };
 
-const CHUNK_COLOR = "#8a8a8a";
 
 export class ForceGraph {
   private canvas = document.createElement("canvas");
@@ -41,6 +41,7 @@ export class ForceGraph {
     host.classList.add("canvas-host");
     host.append(this.canvas);
     this.bindPointer();
+    onThemeChange(() => this.requestRender());
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
@@ -179,7 +180,8 @@ export class ForceGraph {
     const height = this.host.clientHeight;
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, width, height);
-    c.fillStyle = "#1e1e1e";
+    const palette = colors();
+    c.fillStyle = palette.bg;
     c.fillRect(0, 0, width, height);
     c.translate(width / 2 + view.x, height / 2 + view.y);
     c.scale(view.scale, view.scale);
@@ -193,7 +195,7 @@ export class ForceGraph {
       const target = link.target as GraphNode;
       const hot = link.kind !== "contains" && near.has(source.documentId) && near.has(target.documentId) && focus !== null;
       const hit = link.kind === "contains" && target.chunkId !== undefined && this.hits.has(target.chunkId);
-      c.strokeStyle = hit ? LIVE_COLOR : hot ? "#b4a9ff" : link.kind === "link" ? "#6f6f6f" : link.kind === "contains" ? "#444" : "#4b4b4b";
+      c.strokeStyle = hit ? LIVE_COLOR : hot ? palette.accentText : link.kind === "link" ? palette.graphLink : link.kind === "contains" ? palette.graphContains : palette.graphSimilar;
       c.setLineDash(link.kind === "similar" ? [4 / view.scale, 4 / view.scale] : []);
       c.lineWidth = (hot || hit ? 1.6 : 1) / view.scale;
       c.globalAlpha = focus !== null && !hot && !near.has(source.documentId) ? 0.35 : 1;
@@ -209,13 +211,13 @@ export class ForceGraph {
       const active = node.documentId === this.selected || node === this.hover;
       c.globalAlpha = focus !== null && !near.has(node.documentId) ? 0.4 : 1;
       const holdsHit = node.kind === "document" && !this.chunkNodesShown && hitDocuments.has(node.documentId);
-      c.fillStyle = hit || holdsHit ? LIVE_COLOR : node.kind === "document" ? colorForDocument(node.documentId) : CHUNK_COLOR;
+      c.fillStyle = hit || holdsHit ? LIVE_COLOR : node.kind === "document" ? colorForDocument(node.documentId) : palette.muted;
       c.beginPath();
       const radius = Math.max(node.radius, (node.kind === "document" ? 2.4 : 1.4) / view.scale);
       c.arc(node.x!, node.y!, hit ? radius * 1.6 : radius, 0, Math.PI * 2);
       c.fill();
       if (active && node.kind === "document") {
-        c.strokeStyle = "#b4a9ff";
+        c.strokeStyle = palette.accentText;
         c.lineWidth = 2 / view.scale;
         c.beginPath();
         c.arc(node.x!, node.y!, node.radius + 4 / view.scale, 0, Math.PI * 2);
@@ -232,7 +234,7 @@ export class ForceGraph {
       const zoomedIn = view.scale > (crowded ? 1.4 : 0.55);
       const show = this.filters.showLabels && (zoomedIn || (focus !== null && near.has(node.documentId)) || hitDocuments.has(node.documentId));
       if (!show) return;
-      c.fillStyle = near.has(node.documentId) || hitDocuments.has(node.documentId) ? "#f0f0f0" : "#b8b8b8";
+      c.fillStyle = near.has(node.documentId) || hitDocuments.has(node.documentId) ? palette.textStrong : palette.text2;
       c.fillText(node.label, node.x!, node.y! + node.radius + 3 / view.scale);
     });
   }

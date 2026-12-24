@@ -2,6 +2,7 @@ import base64
 
 from mcp.server.mcpserver import MCPServer
 
+from src.modules.agenda import service as agenda
 from src.modules.documents import service as documents
 from src.modules.events import service as events
 from src.modules.events.service import tracked
@@ -20,6 +21,39 @@ def search_chunks(query: str, limit: int | None = None) -> list[dict]:
     si la app fuerza su recall, se ignora el limit. Cada fragmento trae su ubicación (página o título),
     open_url para abrir el original en ese lugar y storage_url para bajarlo del storage."""
     return search.traced_search("claude", "search_chunks", query, limit)
+
+
+@mcp.tool()
+@tracked("claude")
+def agenda_list(start: str | None = None, end: str | None = None) -> list[dict]:
+    """Lista las tareas y eventos de la agenda de la persona entre dos fechas (AAAA-MM-DD).
+    Sin fechas devuelve los de hoy. Cada uno trae id, title, day, time (HH:MM o null) y done."""
+    try:
+        return agenda.items(start, end)
+    except ValueError as error:
+        return [{"error": str(error)}]
+
+
+@mcp.tool()
+@tracked("claude")
+def agenda_add(title: str, day: str | None = None, time: str | None = None) -> dict:
+    """Agrega una tarea o evento a la agenda. day es AAAA-MM-DD (por defecto hoy) y time HH:MM (opcional).
+    Aparece al instante en los widgets Hoy y Calendario de la app."""
+    try:
+        return agenda.add(title, day, time, "claude")
+    except ValueError as error:
+        return {"error": str(error)}
+
+
+@mcp.tool()
+@tracked("claude")
+def agenda_update(item_id: int, title: str | None = None, day: str | None = None, time: str | None = None, done: bool | None = None) -> dict:
+    """Cambia una tarea o evento de la agenda: título, día, hora o si está hecha (done)."""
+    values = {key: value for key, value in {"title": title, "day": day, "time": time, "done": done}.items() if value is not None}
+    try:
+        return agenda.change(item_id, values) or {"error": "No existe"}
+    except ValueError as error:
+        return {"error": str(error)}
 
 
 @mcp.tool()
@@ -87,4 +121,5 @@ def list_documents() -> list[dict]:
 if __name__ == "__main__":
     events.ensure_table()
     settings.ensure_table()
+    agenda.ensure_table()
     mcp.run("streamable-http", host=MCP_HOST, port=MCP_PORT)

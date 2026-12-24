@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from src.modules.agenda import service as agenda_service
+from src.modules.agenda.http import router as agenda
 from src.modules.documents import service as documents_service
 from src.modules.documents.http import router as documents
 from src.modules.events import service as events_service
@@ -22,6 +24,7 @@ async def lifespan(_):
     events_service.ensure_table()
     documents_service.ensure_columns()
     settings_service.ensure_table()
+    agenda_service.ensure_table()
     yield
 
 
@@ -32,4 +35,5 @@ app.include_router(search)
 app.include_router(events)
 app.include_router(map_router)
 app.include_router(settings)
+app.include_router(agenda)
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True), name="web")

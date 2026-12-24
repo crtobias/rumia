@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { MapChunk, RagMap } from "../shared/api";
 import { colorForDocument, LIVE_COLOR, shortName } from "../shared/colors";
 import { escapeHtml, h, plainText, prefersReducedMotion } from "../shared/dom";
+import { colors, onThemeChange } from "../shared/theme";
 
 const DEFAULT_YAW = Math.PI / 4;
 const DEFAULT_PITCH = 0.615;
@@ -44,12 +45,13 @@ void main() {
 }`;
 
 function faceGroup(corners: THREE.Vector3[], gridLines: [THREE.Vector3, THREE.Vector3][], opacity: number): THREE.Group {
+  const palette = colors();
   const group = new THREE.Group();
   const geometry = new THREE.BufferGeometry().setFromPoints([corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]]);
-  group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x8e9bb0, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })));
+  group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(palette.cubeWall), transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })));
   const outline = [0, 1, 2, 3].flatMap((i) => [corners[i], corners[(i + 1) % 4]]);
-  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: 0x6f7785 })));
-  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gridLines.flat()), new THREE.LineBasicMaterial({ color: 0x3f454e })));
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: new THREE.Color(palette.cubeEdge) })));
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gridLines.flat()), new THREE.LineBasicMaterial({ color: new THREE.Color(palette.cubeGrid) })));
   return group;
 }
 
@@ -91,7 +93,7 @@ export class Cube {
     host.classList.add("canvas-host");
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(0x1e1e1e, 1);
+    this.renderer.setClearColor(new THREE.Color(colors().bg), 1);
     host.append(this.renderer.domElement);
     this.rayLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     this.rayLayer.setAttribute("class", "rays");
@@ -113,6 +115,7 @@ export class Cube {
     host.append(tools);
     this.buildBox();
     this.bindPointer();
+    onThemeChange(() => this.applyTheme());
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
@@ -151,6 +154,16 @@ export class Cube {
     this.host.innerHTML = "";
   }
 
+  private floor?: THREE.Group;
+
+  private applyTheme() {
+    if (this.floor) this.scene.remove(this.floor);
+    this.walls.forEach((wall) => this.scene.remove(wall.group));
+    this.buildBox();
+    this.renderer.setClearColor(new THREE.Color(colors().bg), 1);
+    this.requestRender();
+  }
+
   private buildBox() {
     const ticks = [-0.5, 0, 0.5];
     const floor = faceGroup(
@@ -158,6 +171,7 @@ export class Cube {
       ticks.flatMap((t) => [[vec(t, -1, -1), vec(t, -1, 1)], [vec(-1, -1, t), vec(1, -1, t)]] as [THREE.Vector3, THREE.Vector3][]),
       0.1,
     );
+    this.floor = floor;
     this.scene.add(floor);
     const sides: [THREE.Vector3, THREE.Vector3[], (t: number) => [THREE.Vector3, THREE.Vector3][]][] = [
       [vec(-1, 0, 0), [vec(-1, -1, -1), vec(-1, 1, -1), vec(-1, 1, 1), vec(-1, -1, 1)], (t) => [[vec(-1, t, -1), vec(-1, t, 1)], [vec(-1, -1, t), vec(-1, 1, t)]]],
