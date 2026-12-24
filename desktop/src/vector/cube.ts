@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { MapChunk, RagMap } from "../shared/api";
-import { colorForDocument, LIVE_COLOR } from "../shared/colors";
-import { h, prefersReducedMotion } from "../shared/dom";
+import { colorForDocument, LIVE_COLOR, shortName } from "../shared/colors";
+import { escapeHtml, h, plainText, prefersReducedMotion } from "../shared/dom";
 
 const DEFAULT_YAW = Math.PI / 4;
 const DEFAULT_PITCH = 0.615;
@@ -9,6 +9,8 @@ const VIEW_SIZE = 3.3;
 const RAY_GROW_MS = 700;
 const PULSE_MS = 6000;
 const PICK_RADIUS_PX = 10;
+const HOVER_CARD_WIDTH = 260;
+const HOVER_PREVIEW_CHARS = 140;
 
 type Wall = { group: THREE.Group; normal: THREE.Vector3 };
 type Highlight = { ids: Set<number>; ranks: Map<number, number>; query: [number, number, number] | null; startedAt: number };
@@ -81,6 +83,9 @@ export class Cube {
   private dragDistance = 0;
   private resizeObserver: ResizeObserver;
   private spinButton: HTMLButtonElement;
+  private hoverLayer: HTMLDivElement;
+  private hoverAt: [number, number] | null = null;
+  private hovered: MapChunk | null = null;
 
   constructor(private host: HTMLElement, private options: CubeOptions) {
     host.classList.add("canvas-host");
@@ -94,6 +99,9 @@ export class Cube {
     host.append(this.rayLayer);
     this.labelLayer = h("div", "labels");
     host.append(this.labelLayer);
+    this.hoverLayer = h("div", "cube-hover");
+    this.hoverLayer.setAttribute("aria-hidden", "true");
+    host.append(this.hoverLayer);
     this.dimsLabel = h("div", "cube-dims", "");
     if (!options.compact) host.append(this.dimsLabel);
     const tools = h("div", "cube-tools");
@@ -298,6 +306,58 @@ export class Cube {
     this.renderer.render(this.scene, this.camera);
     this.drawLabels();
     this.drawRays(now);
+    this.drawHover();
+  }
+
+  private nearestChunk(x: number, y: number): MapChunk | null {
+    let best: MapChunk | null = null;
+    let bestDistance = PICK_RADIUS_PX;
+    this.chunks.forEach((chunk) => {
+      const [px, py] = this.screenOf(chunk.xyz);
+      const distance = Math.hypot(px - x, py - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = chunk;
+      }
+    });
+    return best;
+  }
+
+  private hoverCard(chunk: MapChunk): string {
+    const rank = this.highlight?.ranks.get(chunk.id);
+    const name = this.documentNames.get(chunk.document_id) ?? "";
+    const preview = plainText(chunk.preview).replace(/\s+/g, " ").trim().slice(0, HOVER_PREVIEW_CHARS);
+    return `
+      <div class="cube-hover-title"><span class="dot" style="background:${colorForDocument(chunk.document_id)}"></span>
+        <span class="name">${escapeHtml(shortName(name))}</span><span class="meta">#${chunk.position + 1}</span></div>
+      ${rank ? `<div class="cube-hover-rank">resultado #${rank}</div>` : ""}
+      <div class="cube-hover-text">${escapeHtml(preview)}…</div>
+      <div class="cube-hover-hint">clic para abrir</div>`;
+  }
+
+  private drawHover() {
+    const chunk = this.hoverAt && !this.dragFrom ? this.nearestChunk(...this.hoverAt) : null;
+    this.renderer.domElement.style.cursor = this.dragFrom ? "grabbing" : chunk && this.options.onPick ? "pointer" : "grab";
+    if (!chunk) {
+      this.hovered = null;
+      this.hoverLayer.innerHTML = "";
+      return;
+    }
+    const [x, y] = this.screenOf(chunk.xyz);
+    if (chunk !== this.hovered) {
+      this.hovered = chunk;
+      this.hoverLayer.innerHTML = `<span class="cube-hover-ring"></span><div class="cube-hover-card">${this.hoverCard(chunk)}</div>`;
+    }
+    const ring = this.hoverLayer.querySelector<HTMLElement>(".cube-hover-ring")!;
+    const card = this.hoverLayer.querySelector<HTMLElement>(".cube-hover-card")!;
+    ring.style.transform = `translate(${x}px, ${y}px)`;
+    const width = this.host.clientWidth;
+    const height = this.host.clientHeight;
+    const cardWidth = Math.min(HOVER_CARD_WIDTH, width - 16);
+    card.style.width = `${cardWidth}px`;
+    const left = x + 14 + cardWidth > width - 8 ? Math.max(8, x - 14 - cardWidth) : x + 14;
+    const top = Math.max(8, Math.min(height - card.offsetHeight - 8, y - card.offsetHeight / 2));
+    card.style.transform = `translate(${left}px, ${top}px)`;
   }
 
   private screenOf(xyz: [number, number, number]): [number, number] {
@@ -369,7 +429,9 @@ export class Cube {
       canvas.style.cursor = "grabbing";
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (!this.dragFrom) return;
+      const bounds = this.host.getBoundingClientRect();
+      this.hoverAt = [event.clientX - bounds.left, event.clientY - bounds.top];
+      if (!this.dragFrom) return this.requestRender();
       const dx = event.clientX - this.dragFrom[0];
       const dy = event.clientY - this.dragFrom[1];
       this.dragFrom = [event.clientX, event.clientY];
@@ -379,10 +441,14 @@ export class Cube {
       this.requestRender();
     });
     canvas.addEventListener("pointerup", (event) => {
-      canvas.style.cursor = "grab";
       const wasClick = this.dragDistance < 4;
       this.dragFrom = null;
       if (wasClick) this.pick(event);
+      this.requestRender();
+    });
+    canvas.addEventListener("pointerleave", () => {
+      this.hoverAt = null;
+      this.requestRender();
     });
     canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
@@ -395,18 +461,7 @@ export class Cube {
   private pick(event: PointerEvent) {
     if (!this.options.onPick) return;
     const bounds = this.host.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    let best: MapChunk | null = null;
-    let bestDistance = PICK_RADIUS_PX;
-    this.chunks.forEach((chunk) => {
-      const [px, py] = this.screenOf(chunk.xyz);
-      const distance = Math.hypot(px - x, py - y);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = chunk;
-      }
-    });
+    const best = this.nearestChunk(event.clientX - bounds.left, event.clientY - bounds.top);
     if (best) this.options.onPick(best);
   }
 }

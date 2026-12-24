@@ -215,3 +215,13 @@ dialog.settings::backdrop { background: rgba(10, 10, 12, .6); }
 .graph-filters[open] summary { margin-bottom: 4px; }
 .graph-filters:not([open]) { gap: 0; padding: 7px 12px; }
 .graph-filters summary::after { margin-left: 10px; }
+.cube-hover { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.cube-hover-ring { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 3px rgba(0, 0, 0, .45); }
+.cube-hover-card { position: absolute; left: 0; top: 0; display: grid; gap: 5px; padding: 9px 11px; background: rgba(32, 32, 36, .96); border: 1px solid #444; border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); font-size: 12.5px; line-height: 1.4; color: #dedede; }
+.cube-hover-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.cube-hover-title .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
+.cube-hover-title .name { font-weight: 600; color: #f2f2f2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cube-hover-title .meta { margin-left: auto; font: 11px var(--mono); color: var(--muted); }
+.cube-hover-rank { font: 11.5px var(--mono); color: var(--live); }
+.cube-hover-text { color: #c4c4c4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.cube-hover-hint { font-size: 11px; color: var(--muted); }
