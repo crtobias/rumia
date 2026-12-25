@@ -78,3 +78,13 @@ def list_jobs(conn) -> list[dict]:
     return conn.execute(
         "SELECT id, document_id, status, worker, error, created_at, updated_at FROM jobs ORDER BY id DESC LIMIT 50"
     ).fetchall()
+
+
+def set_name(conn, document_id: int, name: str):
+    conn.execute("UPDATE documents SET name = %s WHERE id = %s", (name, document_id))
+
+
+def names_under(conn, folder: str) -> list[dict]:
+    return conn.execute(
+        "SELECT id, name FROM documents WHERE starts_with(name, %s) ORDER BY id", (folder + "/",)
+    ).fetchall()

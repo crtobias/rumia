@@ -20,6 +20,15 @@ class EditedText(BaseModel):
     text: str
 
 
+class NewName(BaseModel):
+    name: str
+
+
+class FolderMove(BaseModel):
+    source: str
+    target: str
+
+
 class Reprocess(BaseModel):
     chunking: dict | None = None
 
@@ -70,6 +79,16 @@ def raw_text(document_id: int):
 @router.put("/documents/{document_id}/text", status_code=202)
 def update_text(document_id: int, body: EditedText):
     return checked(lambda: service.update_text(document_id, body.text)) or not_found()
+
+
+@router.patch("/documents/{document_id}")
+def rename(document_id: int, body: NewName):
+    return checked(lambda: service.rename(document_id, body.name)) or not_found()
+
+
+@router.post("/folders/move")
+def move_folder(body: FolderMove):
+    return checked(lambda: service.move_folder(body.source, body.target))
 
 
 @router.post("/documents/reprocess", status_code=202)

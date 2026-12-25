@@ -10,7 +10,7 @@ export function fileName(path: string) {
   return path.split("/").pop() ?? path;
 }
 
-export function buildTree(documents: DocumentSummary[]): FolderNode {
+export function buildTree(documents: DocumentSummary[], extraFolders: string[] = []): FolderNode {
   const root = emptyFolder("", "");
   const folders = new Map<string, FolderNode>([["", root]]);
   const folderFor = (parts: string[]): FolderNode => {
@@ -23,6 +23,7 @@ export function buildTree(documents: DocumentSummary[]): FolderNode {
     folders.set(path, created);
     return created;
   };
+  extraFolders.forEach((path) => folderFor(path.split("/")));
   documents.forEach((document) => {
     const parts = document.name.split("/");
     const chain = parts.slice(0, -1).map((_, index) => folderFor(parts.slice(0, index + 1)));

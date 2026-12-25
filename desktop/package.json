@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "d3-force": "^3.0.1",
+    "marked": "^16.4.2",
     "three": "^0.188.0"
   },
   "devDependencies": {

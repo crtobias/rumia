@@ -54,7 +54,15 @@ Necesitás [Docker](https://docs.docker.com/get-docker/), [Ollama](https://ollam
 
 4. Importá la carpeta `examples/notes` con el botón de carpeta del explorador. Son 12 notas que explican RAG (chunking, embeddings, top-K, reranking…), así que mientras probás, aprendés.
 
-5. Conectá tu agente. El repo trae un `.mcp.json`: abrí Claude Code en esta carpeta, aceptá el servidor `rumia` y pedile *"buscá en rumia qué es el reranking"*. Mirá la pestaña **En vivo**.
+5. Conectá tu agente. Para Claude Code, en una terminal:
+
+   ```bash
+   claude mcp add -s user -t http rumia http://localhost:8001/mcp
+   ```
+
+   Reiniciá Claude Code y pedile *"buscá en rumia qué es el reranking"*. Mirá la pestaña **En vivo**. Para otros clientes (Claude Desktop, Cursor), el JSON está en **Ajustes › Conectar tu agente**, con botón de copiar. El repo también trae un `.mcp.json` si abrís Claude Code en esta carpeta.
+
+Rumia no trae un agente propio: busca con embeddings locales (Ollama) y el que razona es tu agente. En **Ajustes › Modelos locales** ves qué modelo usa cada cosa y si está instalado.
 
 ¿Solo querés el navegador? La API sirve una interfaz web simple en http://localhost:8000 y la documentación de endpoints en http://localhost:8000/docs.
 
@@ -83,6 +91,12 @@ También hay widgets de escritorio de verdad que muestran la agenda: un plasmoid
 ### Hacer tu propio widget
 
 Creá un archivo en `desktop/src/widgets/plugins/` (mirá `reloj.ts`) y llamá a `registerWidget({ id, title, description, icon, window, mount })`. `mount(host, context)` recibe el elemento donde dibujar y devuelve una función de limpieza. Se carga solo al compilar.
+
+## Organizar notas
+
+Clic derecho en el explorador (o los dos dedos en el trackpad): **Nueva nota**, **Nueva carpeta**, **Renombrar**, **Mover a…** y **Borrar**. También podés arrastrar notas y carpetas a otra carpeta. La nota nueva se abre lista para escribir. Las carpetas vacías viven en la app hasta que les metés una nota.
+
+En **Grafo y vector › Filtros › Fuerzas** ajustás el grafo como en Obsidian: fuerza al centro, repulsión, fuerza y distancia de los links. Vale también para el grafo local.
 
 ## Editar una nota
 
@@ -120,13 +134,13 @@ Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una no
 
 ### Tools MCP
 
-`search_chunks`, `read_document`, `list_documents`, `add_document`, `add_file`, `update_document`, `agenda_list`, `agenda_add`, `agenda_update`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
+`search_chunks`, `read_document`, `list_documents` (filtra por carpeta o nombre), `add_document`, `add_file`, `update_document`, `rename_document`, `move_folder`, `agenda_list`, `agenda_add`, `agenda_update`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
 
 ### Endpoints
 
 - Agenda: `GET /agenda?start&end` · `POST /agenda` · `PATCH /agenda/{id}` · `DELETE /agenda/{id}`
-- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents/find?name=` · `GET /documents/{id}/raw` · `PUT /documents/{id}/text` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
-- Búsqueda y recall: `GET /search?q=` · `GET /settings/recall` · `PUT /settings/recall`
+- Documentos: `POST /documents` · `POST /documents/text` · `GET /documents/find?name=` · `GET /documents/{id}/raw` · `PUT /documents/{id}/text` · `PATCH /documents/{id}` (renombrar/mover) · `POST /folders/move` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
+- Búsqueda y recall: `GET /search?q=` · `GET /settings/recall` · `PUT /settings/recall` · `GET /settings/models`
 - Mapa: `GET /map` · `GET /map/version` · `GET /documents/{id}/similar`
 - Eventos: `GET /events` · `GET /events/stream`
 

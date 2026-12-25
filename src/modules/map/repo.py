@@ -1,9 +1,10 @@
 def signature(conn) -> str:
     row = conn.execute("""
         SELECT (SELECT count(*) FROM chunks) AS chunks, (SELECT coalesce(max(id), 0) FROM chunks) AS last_chunk,
-               (SELECT count(*) FROM documents) AS documents, (SELECT coalesce(max(id), 0) FROM documents) AS last_document
+               (SELECT count(*) FROM documents) AS documents, (SELECT coalesce(max(id), 0) FROM documents) AS last_document,
+               (SELECT left(md5(coalesce(string_agg(name, '|' ORDER BY id), '')), 10) FROM documents) AS names
     """).fetchone()
-    return f"{row['chunks']}-{row['last_chunk']}-{row['documents']}-{row['last_document']}"
+    return f"{row['chunks']}-{row['last_chunk']}-{row['documents']}-{row['last_document']}-{row['names']}"
 
 
 def pending_jobs(conn) -> int:

@@ -3,6 +3,7 @@ import { escapeHtml, h, toast, plainText } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { setState, state, subscribe } from "../shared/store";
 import { ancestors, buildTree, fileName, type FolderNode } from "./document-tree";
+import { createTreeActions, emptyFolders } from "./tree-actions";
 import { fromDrop, fromInput, importFiles, type ImportProgress, type PickedFile } from "./import-files";
 
 export function mountExplorer(host: HTMLElement, refreshMap: () => Promise<void>) {
@@ -10,6 +11,8 @@ export function mountExplorer(host: HTMLElement, refreshMap: () => Promise<void>
   host.setAttribute("aria-label", "Explorador");
   host.innerHTML = `
     <div class="explorer-tools">
+      <button class="icon-btn small" data-action="new-note" aria-label="Nueva nota" title="Nueva nota">${icon("notePlus")}</button>
+      <button class="icon-btn small" data-action="new-folder" aria-label="Nueva carpeta" title="Nueva carpeta">${icon("folderPlus")}</button>
       <button class="icon-btn small" data-action="upload" aria-label="Subir archivos" title="Subir archivos">${icon("upload")}</button>
       <button class="icon-btn small" data-action="folder" aria-label="Importar carpeta" title="Importar carpeta">${icon("folder")}</button>
       <button class="icon-btn small" data-action="refresh" aria-label="Recargar" title="Recargar">${icon("refresh")}</button>
@@ -32,14 +35,14 @@ export function mountExplorer(host: HTMLElement, refreshMap: () => Promise<void>
 
   function fileRow(document: DocumentSummary, depth: number) {
     const active = document.id === state.openDocument ? "is-active" : "";
-    return `<button class="tree-row file ${active}" style="--depth:${depth}" data-document="${document.id}" title="${escapeHtml(document.name)}">
+    return `<button class="tree-row file ${active}" style="--depth:${depth}" data-document="${document.id}" title="${escapeHtml(document.name)}" draggable="true">
       <span class="name">${escapeHtml(fileName(document.name))}</span><span class="tag">${document.chunks}</span></button>`;
   }
 
   function folderRows(folder: FolderNode, depth: number): string {
     const folders = folder.folders.map((child) => {
       const open = openFolders.has(child.path);
-      const row = `<button class="tree-row folder" style="--depth:${depth}" data-folder="${escapeHtml(child.path)}" aria-expanded="${open}">
+      const row = `<button class="tree-row folder" style="--depth:${depth}" data-folder="${escapeHtml(child.path)}" data-empty="${child.count === 0}" aria-expanded="${open}" draggable="true">
         ${icon(open ? "down" : "right")}<span class="name">${escapeHtml(child.name)}</span><span class="tag">${child.count}</span></button>`;
       return open ? row + folderRows(child, depth + 1) : row;
     }).join("");
@@ -58,10 +61,15 @@ export function mountExplorer(host: HTMLElement, refreshMap: () => Promise<void>
 
   function renderTree() {
     if (hits) return renderHits(hits);
-    const root = buildTree(state.map.documents);
+    const root = buildTree(state.map.documents, emptyFolders());
     if (root.folders.length === 1 && !root.files.length && !openFolders.size) openFolders.add(root.folders[0].path);
     tree.innerHTML = folderRows(root, 0)
       || `<p class="empty">No hay documentos. Subí archivos, importá una carpeta o arrastrala acá.</p>`;
+  }
+
+  function currentFolder() {
+    const document = state.map.documents.find((item) => item.id === state.openDocument);
+    return document?.name.includes("/") ? document.name.slice(0, document.name.lastIndexOf("/")) : "";
   }
 
   function revealOpenDocument() {
@@ -98,6 +106,63 @@ export function mountExplorer(host: HTMLElement, refreshMap: () => Promise<void>
     await refreshMap();
   }
 
+  const actions = createTreeActions(async () => {
+    await refreshMap();
+    renderTree();
+  }, (path) => {
+    if (path) ancestors(path + "/x").forEach((folder) => openFolders.add(folder));
+  });
+  const DRAG_TYPE = "application/x-rumia-tree";
+  let dropTarget: HTMLElement | null = null;
+
+  function clearDropTarget() {
+    dropTarget?.classList.remove("is-drop");
+    dropTarget = null;
+  }
+
+  tree.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    const target = event.target as HTMLElement;
+    const folderRow = target.closest<HTMLElement>("[data-folder]");
+    if (folderRow) return actions.folderMenu(event.clientX, event.clientY, folderRow.dataset.folder!, folderRow.dataset.empty === "true");
+    const documentId = Number(target.closest<HTMLElement>("[data-document]")?.dataset.document);
+    const document = state.map.documents.find((item) => item.id === documentId);
+    if (document && !hits) return actions.documentMenu(event.clientX, event.clientY, document);
+    if (!hits) actions.rootMenu(event.clientX, event.clientY);
+  });
+
+  tree.addEventListener("dragstart", (event) => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-folder],[data-document]");
+    if (!row || !event.dataTransfer || hits) return;
+    const payload = row.dataset.folder !== undefined ? { folder: row.dataset.folder } : { document: Number(row.dataset.document) };
+    event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(payload));
+    event.dataTransfer.effectAllowed = "move";
+  });
+
+  tree.addEventListener("dragover", (event) => {
+    if (!event.dataTransfer?.types.includes(DRAG_TYPE)) return;
+    event.preventDefault();
+    const folderRow = (event.target as HTMLElement).closest<HTMLElement>("[data-folder]") ?? tree;
+    if (folderRow === dropTarget) return;
+    clearDropTarget();
+    dropTarget = folderRow;
+    dropTarget.classList.add("is-drop");
+  });
+
+  tree.addEventListener("dragleave", (event) => {
+    if (!tree.contains(event.relatedTarget as Node)) clearDropTarget();
+  });
+
+  tree.addEventListener("drop", (event) => {
+    const raw = event.dataTransfer?.getData(DRAG_TYPE);
+    if (!raw) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const folder = (event.target as HTMLElement).closest<HTMLElement>("[data-folder]")?.dataset.folder ?? "";
+    clearDropTarget();
+    actions.dropInto(folder, JSON.parse(raw));
+  });
+
   tree.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
     const folder = target.closest<HTMLElement>("[data-folder]")?.dataset.folder;
@@ -122,6 +187,8 @@ export function mountExplorer(host: HTMLElement, refreshMap: () => Promise<void>
     renderTree();
   });
 
+  host.querySelector("[data-action=new-note]")!.addEventListener("click", () => actions.newNote(currentFolder()));
+  host.querySelector("[data-action=new-folder]")!.addEventListener("click", () => actions.newFolder(currentFolder()));
   host.querySelector("[data-action=upload]")!.addEventListener("click", () => filesInput.click());
   host.querySelector("[data-action=folder]")!.addEventListener("click", () => folderInput.click());
   host.querySelector("[data-action=refresh]")!.addEventListener("click", () => refreshMap());

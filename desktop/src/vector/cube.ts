@@ -340,6 +340,9 @@ export class Cube {
   private hoverCard(chunk: MapChunk): string {
     const rank = this.highlight?.ranks.get(chunk.id);
     const name = this.documentNames.get(chunk.document_id) ?? "";
+    const title = `<div class="cube-hover-title"><span class="dot" style="background:${colorForDocument(chunk.document_id)}"></span>
+        <span class="name">${escapeHtml(shortName(name))}</span><span class="meta">#${chunk.position + 1}</span></div>`;
+    if (this.options.compact) return title + (rank ? `<div class="cube-hover-rank">resultado #${rank}</div>` : "");
     const preview = plainText(chunk.preview).replace(/\s+/g, " ").trim().slice(0, HOVER_PREVIEW_CHARS);
     return `
       <div class="cube-hover-title"><span class="dot" style="background:${colorForDocument(chunk.document_id)}"></span>
@@ -360,17 +363,20 @@ export class Cube {
     const [x, y] = this.screenOf(chunk.xyz);
     if (chunk !== this.hovered) {
       this.hovered = chunk;
-      this.hoverLayer.innerHTML = `<span class="cube-hover-ring"></span><div class="cube-hover-card">${this.hoverCard(chunk)}</div>`;
+      this.hoverLayer.innerHTML = `<span class="cube-hover-ring"></span><div class="cube-hover-card${this.options.compact ? " compact" : ""}">${this.hoverCard(chunk)}</div>`;
     }
     const ring = this.hoverLayer.querySelector<HTMLElement>(".cube-hover-ring")!;
     const card = this.hoverLayer.querySelector<HTMLElement>(".cube-hover-card")!;
     ring.style.transform = `translate(${x}px, ${y}px)`;
     const width = this.host.clientWidth;
     const height = this.host.clientHeight;
-    const cardWidth = Math.min(HOVER_CARD_WIDTH, width - 16);
-    card.style.width = `${cardWidth}px`;
-    const left = x + 14 + cardWidth > width - 8 ? Math.max(8, x - 14 - cardWidth) : x + 14;
-    const top = Math.max(8, Math.min(height - card.offsetHeight - 8, y - card.offsetHeight / 2));
+    const cardWidth = this.options.compact ? Math.min(card.scrollWidth, width - 16) : Math.min(HOVER_CARD_WIDTH, width - 16);
+    card.style.width = this.options.compact ? "" : `${cardWidth}px`;
+    card.style.maxWidth = `${width - 16}px`;
+    const left = this.options.compact ? Math.max(8, Math.min(width - cardWidth - 8, x - cardWidth / 2)) : x + 14 + cardWidth > width - 8 ? Math.max(8, x - 14 - cardWidth) : x + 14;
+    const top = this.options.compact
+      ? (y - card.offsetHeight - 12 < 8 ? y + 12 : y - card.offsetHeight - 12)
+      : Math.max(8, Math.min(height - card.offsetHeight - 8, y - card.offsetHeight / 2));
     card.style.transform = `translate(${left}px, ${top}px)`;
   }
 

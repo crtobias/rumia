@@ -2,26 +2,18 @@ import { api, type Chunk } from "../shared/api";
 import { colorForDocument, documentKind, shortName } from "../shared/colors";
 import { escapeHtml, toast } from "../shared/dom";
 import { EDITABLE_KINDS, openEditor } from "./note-editor";
+import { isTauri } from "../shared/bridge";
+import { renderMarkdown, renderPlainText } from "./markdown";
 import { setState, state, subscribe } from "../shared/store";
+import { EDIT_REQUEST_EVENT } from "../explorer/tree-actions";
 
 const FLASH_MS = 2200;
 
-const WIKI_LINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
-
-function renderWikiLinks(html: string): string {
-  return html.replace(WIKI_LINK, (_, target: string, alias?: string) =>
-    `<a class="wikilink" href="#" data-note="${target.trim()}">${(alias ?? target).trim()}</a>`);
-}
-
-function renderInline(html: string): string {
-  return html
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-}
-
-function renderChunkText(text: string): string {
-  const headings = escapeHtml(text.trim()).replace(/^#{1,6} (.+)$\n*/gm, (_, title) => `<span class="md-h">${title}</span>`);
-  return renderWikiLinks(renderInline(headings));
+async function openExternal(href: string) {
+  if (!/^(https?:|mailto:)/i.test(href)) return toast(href);
+  if (!isTauri) return void window.open(href, "_blank", "noopener");
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  openUrl(href).catch(() => toast("No se pudo abrir el link"));
 }
 
 function noteKey(name: string): string {
@@ -64,8 +56,20 @@ export function mountNoteView(host: HTMLElement) {
     openEditor(article, { documentId: loadedFor, oldChunks: chunks, onDone: stopEditing });
   });
 
+  window.addEventListener(EDIT_REQUEST_EVENT, async (event) => {
+    const documentId = (event as CustomEvent<number>).detail;
+    await load();
+    if (loadedFor === documentId && !editing) editButton.click();
+  });
+
   toggle.addEventListener("change", () => setState({ showChunkTints: toggle.checked }));
   article.addEventListener("click", (event) => {
+    const external = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.external");
+    if (external) {
+      event.preventDefault();
+      openExternal(external.getAttribute("href") ?? "");
+      return;
+    }
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.wikilink");
     if (!link) return;
     event.preventDefault();
@@ -91,12 +95,13 @@ export function mountNoteView(host: HTMLElement) {
     chunks = await api.chunks(summary.id).catch(() => []);
     if (loadedFor !== summary.id) return;
     const color = colorForDocument(summary.id);
+    const render = documentKind(summary.name, summary.mime) === "markdown" ? renderMarkdown : renderPlainText;
     article.innerHTML = `
       <h1>${escapeHtml(shortName(summary.name).replace(/\.[^.]+$/, ""))}</h1>
       <div class="chips"><span class="chip">${chunks.length} chunks</span><span class="chip">${escapeHtml(summary.mime)}</span></div>
       ${chunks.map((chunk, index) => `
         <section class="chunk" data-chunk="${chunk.id}" style="background:${tint(color, index % 2 ? "14" : "0d")};border-color:${tint(color, "30")}">
-          <span class="chunk-tag">#${index + 1} · ${chunk.text.length} letras</span>${renderChunkText(chunk.text)}
+          <span class="chunk-tag">#${index + 1} · ${chunk.text.length} letras</span><div class="md">${render(chunk.text)}</div>
         </section>`).join("") || `<p class="empty">Todavía no tiene chunks (se está procesando o falló).</p>`}`;
     article.classList.toggle("plain", !state.showChunkTints);
   }

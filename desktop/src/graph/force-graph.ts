@@ -1,5 +1,5 @@
 import { colors, onThemeChange } from "../shared/theme";
-import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
+import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import type { DocumentLink, RagMap } from "../shared/api";
 import { colorForDocument, LIVE_COLOR } from "../shared/colors";
 
@@ -17,6 +17,11 @@ function shortName(path: string) {
 }
 
 export type GraphFilters = { showChunks: boolean; showLabels: boolean; minSimilarity: number; focusDocument: number | null };
+import { loadForces, onForcesChange, type GraphForces } from "./forces";
+
+const COMPACT_SPREAD = 1.35;
+const LABEL_GAP = 3;
+
 export type GraphOptions = { compact: boolean; onPickDocument?: (documentId: number) => void };
 
 
@@ -36,12 +41,18 @@ export class ForceGraph {
   private frame = 0;
   private drag: { x: number; y: number; moved: number } | null = null;
   private resizeObserver: ResizeObserver;
+  private forces: GraphForces = loadForces();
 
   constructor(private host: HTMLElement, private options: GraphOptions) {
     host.classList.add("canvas-host");
     host.append(this.canvas);
     this.bindPointer();
     onThemeChange(() => this.requestRender());
+    onForcesChange((forces) => {
+      this.forces = forces;
+      this.applyForces();
+      this.simulation?.alpha(0.7).restart();
+    });
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
@@ -118,20 +129,28 @@ export class ForceGraph {
     this.nodes = nodes;
     this.links = links;
     this.simulation?.stop();
-    const documentCount = nodes.filter((node) => node.kind === "document").length;
-    const crowd = Math.min(1, Math.max(0.25, Math.sqrt(80 / Math.max(1, documentCount))));
-    this.simulation = forceSimulation(nodes)
-      .force("link", forceLink<GraphNode, GraphLink>(links).id((node) => node.key)
-        .distance((link) => (link.kind === "contains" ? 22 : 70 + (1 - link.similarity) * 120))
-        .strength((link) => (link.kind === "contains" ? 0.9 : 0.25)))
-      .force("charge", forceManyBody<GraphNode>().strength((node) => (node.kind === "document" ? -180 * crowd : -18)))
-      .force("collide", forceCollide<GraphNode>((node) => node.radius + 3))
-      .force("center", forceCenter(0, 0))
-      .on("tick", () => {
-        if (!this.userMovedView) this.fitToNodes();
-        this.requestRender();
-      });
+    this.simulation = forceSimulation(nodes).on("tick", () => {
+      if (!this.userMovedView) this.fitToNodes();
+      this.requestRender();
+    });
+    this.applyForces();
     if (previous.size) this.simulation.alpha(0.4);
+  }
+
+  private applyForces() {
+    if (!this.simulation) return;
+    const { center, repel, link, distance } = this.forces;
+    const spread = this.options.compact ? COMPACT_SPREAD : 1;
+    const documentCount = this.nodes.filter((node) => node.kind === "document").length;
+    const crowd = Math.min(1, Math.max(0.25, Math.sqrt(80 / Math.max(1, documentCount))));
+    this.simulation
+      .force("link", forceLink<GraphNode, GraphLink>(this.links).id((node) => node.key)
+        .distance((item) => (item.kind === "contains" ? 22 : (distance * 0.5 + (1 - item.similarity) * distance) * spread))
+        .strength((item) => (item.kind === "contains" ? 0.9 : link * 0.4)))
+      .force("charge", forceManyBody<GraphNode>().strength((node) => (node.kind === "document" ? -repel * 18 * crowd * spread : -18)))
+      .force("collide", forceCollide<GraphNode>((node) => node.radius + 3 * spread))
+      .force("x", forceX<GraphNode>(0).strength(center))
+      .force("y", forceY<GraphNode>(0).strength(center));
   }
 
   private resize() {
@@ -229,14 +248,23 @@ export class ForceGraph {
     c.textAlign = "center";
     c.textBaseline = "top";
     c.font = `${(this.options.compact ? 10.5 : 12) / view.scale}px -apple-system, "Segoe UI", sans-serif`;
-    this.nodes.forEach((node) => {
-      if (node.kind !== "document") return;
-      const zoomedIn = view.scale > (crowded ? 1.4 : 0.55);
-      const show = this.filters.showLabels && (zoomedIn || (focus !== null && near.has(node.documentId)) || hitDocuments.has(node.documentId));
-      if (!show) return;
-      c.fillStyle = near.has(node.documentId) || hitDocuments.has(node.documentId) ? palette.textStrong : palette.text2;
-      c.fillText(node.label, node.x!, node.y! + node.radius + 3 / view.scale);
-    });
+    const placed: [number, number, number, number][] = [];
+    const overlaps = (box: [number, number, number, number]) => placed.some(([x, y, w, h]) => box[0] < x + w && x < box[0] + box[2] && box[1] < y + h && y < box[1] + box[3]);
+    const lineHeight = (this.options.compact ? 13 : 15) / view.scale;
+    const priority = (node: GraphNode) => (node.documentId === this.selected || node === this.hover ? 3 : hitDocuments.has(node.documentId) ? 2 : near.has(node.documentId) ? 1 : 0) * 1000 + node.radius;
+    this.nodes
+      .filter((node) => node.kind === "document")
+      .filter((node) => this.filters.showLabels && (view.scale > (crowded ? 1.4 : 0.55) || (focus !== null && near.has(node.documentId)) || hitDocuments.has(node.documentId)))
+      .sort((a, b) => priority(b) - priority(a))
+      .forEach((node) => {
+        const width = c.measureText(node.label).width;
+        const top = node.y! + node.radius + LABEL_GAP / view.scale;
+        const box: [number, number, number, number] = [node.x! - width / 2, top, width, lineHeight];
+        if (priority(node) < 3000 && overlaps(box)) return;
+        placed.push(box);
+        c.fillStyle = near.has(node.documentId) || hitDocuments.has(node.documentId) ? palette.textStrong : palette.text2;
+        c.fillText(node.label, node.x!, top);
+      });
   }
 
   private toWorld(clientX: number, clientY: number): [number, number] {

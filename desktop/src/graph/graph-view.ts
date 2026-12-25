@@ -3,6 +3,7 @@ import { escapeHtml } from "../shared/dom";
 import { activeEvent, setState, state, subscribe, type GraphMode } from "../shared/store";
 import { Cube } from "../vector/cube";
 import { ForceGraph } from "./force-graph";
+import { DEFAULT_FORCES, FORCE_SLIDERS, loadForces, saveForces, type GraphForces } from "./forces";
 
 const MODES: [GraphMode, string][] = [["graph", "Grafo"], ["vector", "Vectorial 3D"], ["both", "Ambos"]];
 
@@ -16,11 +17,14 @@ export function mountGraphView(host: HTMLElement) {
     <div class="split">
       <div class="graph-pane">
         <div class="graph-host" style="position:absolute;inset:0"></div>
-        <details class="float-card graph-filters" style="top:60px;right:14px;width:230px">
+        <details class="float-card graph-filters" style="top:60px;right:14px;width:240px;max-height:calc(100% - 80px);overflow:auto">
           <summary class="title">Filtros</summary>
           <label>Mostrar chunks <input type="checkbox" data-filter="chunks" checked></label>
           <label>Etiquetas <input type="checkbox" data-filter="labels" checked></label>
           <label class="col">Parecido mínimo entre documentos <span class="similarity-value"></span><input type="range" min="0" max="100" value="50" data-filter="similarity"></label>
+          <hr>
+          <span class="row"><span class="title">Fuerzas</span><button type="button" class="link-btn" data-action="reset-forces">Restablecer</button></span>
+          ${FORCE_SLIDERS.map((slider) => `<label class="col"><span class="row"><span>${slider.label}</span><span class="force-value" data-force-value="${slider.key}"></span></span><input type="range" min="${slider.min}" max="${slider.max}" step="${slider.step}" data-force="${slider.key}"></label>`).join("")}
           <hr>
           <span class="title">Documentos</span>
           <div class="legend" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto"></div>
@@ -54,6 +58,25 @@ export function mountGraphView(host: HTMLElement) {
     });
   });
   similarityValue.textContent = "0.50";
+
+  const forceInputs = [...host.querySelectorAll<HTMLInputElement>("[data-force]")];
+  function fillForces(forces: GraphForces) {
+    forceInputs.forEach((input) => {
+      const key = input.dataset.force as keyof GraphForces;
+      input.value = String(forces[key]);
+      host.querySelector(`[data-force-value="${key}"]`)!.textContent = String(forces[key]);
+    });
+  }
+  forceInputs.forEach((input) => input.addEventListener("input", () => {
+    const forces = { ...loadForces(), [input.dataset.force!]: Number(input.value) };
+    fillForces(forces);
+    saveForces(forces);
+  }));
+  host.querySelector("[data-action=reset-forces]")!.addEventListener("click", () => {
+    fillForces(DEFAULT_FORCES);
+    saveForces({ ...DEFAULT_FORCES });
+  });
+  fillForces(loadForces());
 
   const filters = host.querySelector<HTMLDetailsElement>(".graph-filters")!;
   let filtersMode: string | null = null;

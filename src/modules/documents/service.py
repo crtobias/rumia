@@ -106,6 +106,38 @@ def delete(document_id: int) -> bool:
     return deleted is not None
 
 
+def rename(document_id: int, new_name: str) -> dict | None:
+    new_name = clean_name(new_name)
+    with connect() as conn:
+        document = repo.get_document(conn, document_id)
+        if not document:
+            return None
+        if document["name"] == new_name:
+            return {"document_id": document_id, "name": new_name}
+        taken = repo.find_by_name(conn, new_name)
+        if taken:
+            raise ValueError(f"Ya hay un documento llamado {new_name}")
+        repo.set_name(conn, document_id, new_name)
+        repo.insert_job(conn, document_id)
+    return {"document_id": document_id, "name": new_name}
+
+
+def move_folder(old_folder: str, new_folder: str) -> dict:
+    old_folder, new_folder = clean_name(old_folder), clean_name(new_folder)
+    if new_folder == old_folder or new_folder.startswith(old_folder + "/"):
+        raise ValueError("No se puede mover una carpeta adentro de sí misma")
+    with connect() as conn:
+        moving = repo.names_under(conn, old_folder)
+        renamed = [(item["id"], new_folder + item["name"][len(old_folder):]) for item in moving]
+        clashes = [name for _, name in renamed if repo.find_by_name(conn, name)]
+        if clashes:
+            raise ValueError(f"Ya existe {clashes[0]}")
+        for document_id, name in renamed:
+            repo.set_name(conn, document_id, name)
+            repo.insert_job(conn, document_id)
+    return {"moved": len(renamed), "folder": new_folder}
+
+
 def with_links(document: dict) -> dict:
     return {**document, "kind": parser.file_kind(document["name"], document["mime"]),
             **document_links(document["id"], document["storage_key"])}

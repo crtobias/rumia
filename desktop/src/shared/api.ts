@@ -7,6 +7,8 @@ export type MapChunk = { id: number; document_id: number; position: number; prev
 export type DocumentLink = { source: number; target: number; similarity: number; kind?: "link" | "similar" };
 export type RagMap = { version?: string; dims?: number; documents: DocumentSummary[]; chunks: MapChunk[]; links: DocumentLink[] };
 export type Recall = { top_k: number; max_distance: number | null; override_agent: boolean; max_top_k: number };
+export type ModelInfo = { role: string; model: string; url: string; installed: boolean | null };
+export type Models = { embeddings: ModelInfo; vision: ModelInfo };
 export type MapVersion = { version: string; pending: number };
 export type AgendaItem = { id: number; title: string; day: string; time: string | null; done: boolean; created_by: string };
 export type UploadResult = { document_id: number; status: "pending" | "updated" | "unchanged" };
@@ -19,9 +21,14 @@ export type RagEvent = {
   query_xyz: [number, number, number] | null;
 };
 
+async function errorDetail(response: Response, path: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : `${response.status} ${path}`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, init);
-  if (!response.ok) throw new Error(`${response.status} ${path}`);
+  if (!response.ok) throw new Error(await errorDetail(response, path));
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
@@ -33,6 +40,7 @@ export const api = {
   similar: (documentId: number) => request<SimilarChunk[]>(`/documents/${documentId}/similar?limit=6`),
   search: (query: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(query)}`),
   recall: () => request<Recall>("/settings/recall"),
+  models: () => request<Models>("/settings/models"),
   rawText: (documentId: number) => request<{ text: string }>(`/documents/${documentId}/raw`),
   saveText: (documentId: number, text: string) => request<UploadResult>(`/documents/${documentId}/text`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
@@ -52,6 +60,13 @@ export const api = {
   changeAgenda: (id: number, values: Partial<AgendaItem>) => request<AgendaItem>(`/agenda/${id}`, {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
   }),
+  renameDocument: (id: number, name: string) => request<{ document_id: number; name: string }>(`/documents/${id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+  }),
+  moveFolder: (source: string, target: string) => request<{ moved: number; folder: string }>("/folders/move", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, target }),
+  }),
+  deleteDocument: (id: number) => request<void>(`/documents/${id}`, { method: "DELETE" }),
   deleteAgenda: (id: number) => request<void>(`/agenda/${id}`, { method: "DELETE" }),
   upload: (file: File, path = file.name) => {
     const form = new FormData();

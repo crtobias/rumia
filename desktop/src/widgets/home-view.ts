@@ -28,7 +28,7 @@ export function mountHomeView(host: HTMLElement) {
       <header class="home-head">
         <div><h1 class="home-title"></h1><p class="home-sub"></p></div>
         <div class="home-actions">
-          <button class="pill-btn" data-action="add" aria-haspopup="true" aria-expanded="false">${icon("plus")} Agregar widget</button>
+          <button class="pill-btn" data-action="add" aria-haspopup="true" aria-expanded="false">${icon("plus")} Agregar widget <span class="beta-tag">beta</span></button>
           <div class="widget-picker" role="menu" hidden></div>
         </div>
       </header>

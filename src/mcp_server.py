@@ -106,6 +106,20 @@ def reprocess_document(document_id: int, chunking: dict | None = None) -> dict:
 
 @mcp.tool()
 @tracked("claude")
+def rename_document(document_id: int, new_name: str) -> dict:
+    """Renombra o mueve una nota: new_name es la ruta completa ("IaMind/ideas/Nueva idea.md"). Se reindexa sola."""
+    return documents.rename(document_id, new_name) or {"error": "Documento no encontrado"}
+
+
+@mcp.tool()
+@tracked("claude")
+def move_folder(source: str, target: str) -> dict:
+    """Mueve o renombra una carpeta con todas sus notas ("IaMind/ideas" -> "IaMind/archivo/ideas")."""
+    return documents.move_folder(source, target)
+
+
+@mcp.tool()
+@tracked("claude")
 def read_document(document_id: int, max_chars: int = 20000) -> dict:
     """Lee el texto completo de un documento (o la descripción si es imagen) con sus links al original."""
     return documents.read_text(document_id, max_chars) or {"error": "Documento no encontrado"}
@@ -113,9 +127,22 @@ def read_document(document_id: int, max_chars: int = 20000) -> dict:
 
 @mcp.tool()
 @tracked("claude")
-def list_documents() -> list[dict]:
-    """Lista los documentos con su estado, chunking, cantidad de chunks y links al storage."""
-    return documents.list_documents()
+def list_documents(folder: str | None = None, name_contains: str | None = None, limit: int = 200) -> dict:
+    """Lista documentos (id, name con su ruta, chunks, status), de a lo sumo limit.
+    folder filtra por carpeta ("IaMind/proyectos") y name_contains por parte del nombre.
+    Para buscar por contenido usá search_chunks; para leer uno, read_document."""
+    matches = [summary(document) for document in documents.list_documents() if wanted(document["name"], folder, name_contains)]
+    return {"total": len(matches), "documents": matches[: max(1, min(limit, 1000))]}
+
+
+def wanted(name: str, folder: str | None, name_contains: str | None) -> bool:
+    if folder and not name.lower().startswith(folder.strip("/").lower() + "/"):
+        return False
+    return not name_contains or name_contains.lower() in name.lower()
+
+
+def summary(document: dict) -> dict:
+    return {key: document[key] for key in ("id", "name", "chunks", "status")}
 
 
 if __name__ == "__main__":
