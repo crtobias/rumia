@@ -28,33 +28,67 @@ Está pensada para **entender cómo funciona un RAG de verdad**:
 
 ![Ajustes de recall](docs/screenshots/ajustes-recall.jpg)
 
-## Probarlo en 5 minutos
+## Instalarlo
 
-Necesitás [Docker](https://docs.docker.com/get-docker/), [Ollama](https://ollama.com), Node 22+ y [Rust](https://rustup.rs) para la app de escritorio.
+Rumia tiene dos partes: el **backend** (base de datos, API, MCP y workers, en Docker) y la **app de escritorio**. La app sola no hace nada: necesita el backend corriendo.
 
-1. Bajá el modelo de embeddings:
+### 1. Lo que hace falta en cualquier sistema
+
+1. **Docker:** [Docker Desktop](https://docs.docker.com/get-docker/) en Windows y Linux; en Mac sirve Docker Desktop u [OrbStack](https://orbstack.dev).
+2. **Ollama:** [ollama.com](https://ollama.com) (hay instalador para Mac, Windows y Linux). Después, en una terminal:
 
    ```bash
    ollama pull bge-m3
    ```
 
-2. Levantá el backend (Postgres, storage S3, API, MCP y 2 workers):
+3. **Este repo:** bajalo con `git clone https://github.com/crtobias/rumia` o con el botón **Code › Download ZIP**.
 
-   ```bash
-   docker compose up -d --build
-   ```
+### 2. Levantar el backend
 
-3. Abrí la app:
+En la carpeta del repo, con Docker abierto:
 
-   ```bash
-   cd desktop && npm install && npm run tauri dev
-   ```
+```bash
+docker compose up -d --build
+```
 
-   Sin Rust también anda en el navegador: `npm run dev` y abrí http://localhost:1420.
+La primera vez tarda unos minutos. Queda corriendo la API en http://localhost:8000 y el MCP en http://localhost:8001/mcp. Para apagarlo: `docker compose down` (tus notas quedan guardadas).
 
-4. Importá la carpeta `examples/notes` con el botón de carpeta del explorador. Son 12 notas que explican RAG (chunking, embeddings, top-K, reranking…), así que mientras probás, aprendés.
+### 3. Instalar la app
 
-5. Conectá tu agente. Para Claude Code, en una terminal:
+Bajá el instalador de tu sistema desde [Releases](https://github.com/crtobias/rumia/releases):
+
+| Sistema | Archivo |
+|---|---|
+| Mac con chip Apple (M1, M2…) | `Rumia_x.y.z_aarch64.dmg` |
+| Mac con Intel | `Rumia_x.y.z_x64.dmg` |
+| Windows 10 / 11 | `Rumia_x.y.z_x64-setup.exe` (o el `.msi`) |
+| Linux | `.AppImage`, `.deb` o `.rpm` |
+
+La app no está firmada, así que el sistema avisa la primera vez:
+
+- **Mac:** si dice que está dañada o que no se puede abrir, en una terminal corré `xattr -cr /Applications/Rumia.app` y abrila de nuevo.
+- **Windows:** en el cartel azul de SmartScreen, tocá **Más información › Ejecutar de todas formas**.
+- **Linux (AppImage):** `chmod +x Rumia*.AppImage` y abrilo.
+
+### Armar el instalador vos
+
+Con Node 22+ y [Rust](https://rustup.rs):
+
+```bash
+cd desktop && npm install && npm run tauri build
+```
+
+Queda en `desktop/src-tauri/target/release/bundle/`. Cada sistema se arma en su propia máquina (en Linux hacen falta además `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` y `patchelf`).
+
+Los instaladores de Releases los arma GitHub Actions (`.github/workflows/release.yml`) en Mac, Windows y Linux cada vez que se sube un tag `v*`, o a mano desde la pestaña **Actions**. Quedan como borrador de release hasta que se publica.
+
+Para desarrollar: `cd desktop && npm install && npm run tauri dev`. Sin Rust también anda en el navegador: `npm run dev` y abrí http://localhost:1420.
+
+## Probarlo
+
+1. Importá la carpeta `examples/notes` con el botón de carpeta del explorador. Son 12 notas que explican RAG (chunking, embeddings, top-K, reranking…), así que mientras probás, aprendés.
+
+2. Conectá tu agente. Para Claude Code, en una terminal:
 
    ```bash
    claude mcp add -s user -t http rumia http://localhost:8001/mcp
@@ -158,14 +192,6 @@ Todo tiene un valor por defecto. Para cambiarlo, exportá la variable antes de `
 | `STORAGE_PORT` · `STORAGE_CONSOLE_PORT` | `9000` · `9001` | Storage S3 (RustFS) |
 
 La columna de vectores es `vector(1024)`, el tamaño de `bge-m3`. Si usás un modelo con otro tamaño, cambiala en `db/schema.sql` y reprocesá todo con `POST /documents/reprocess`. Si cambiás el puerto de la API, cambiá también la URL en **Ajustes → Conexión** de la app.
-
-## Armar el instalador
-
-```bash
-cd desktop && npm run tauri build
-```
-
-Queda en `desktop/src-tauri/target/release/bundle/` (`.app` y `.dmg` en Mac, `.msi` en Windows, `.deb` y `.AppImage` en Linux). Cada sistema se arma en su propia máquina.
 
 ## Qué falta
 
