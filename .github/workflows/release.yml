@@ -17,7 +17,7 @@ jobs:
           - platform: macos-latest
             args: --target aarch64-apple-darwin
             rust_targets: aarch64-apple-darwin
-          - platform: macos-latest
+          - platform: macos-15-intel
             args: --target x86_64-apple-darwin
             rust_targets: x86_64-apple-darwin
           - platform: windows-latest
@@ -50,6 +50,13 @@ jobs:
         with:
           workspaces: desktop/src-tauri -> target
 
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Motor de Rumia (API, base de datos y MCP)
+        run: |
+          uv sync --frozen --group desktop
+          uv run --group desktop python packaging/build_server.py
+
       - name: Dependencias de la app
         working-directory: desktop
         run: npm ci
@@ -61,7 +68,7 @@ jobs:
           projectPath: desktop
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: Rumia ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
-          releaseBody: Instaladores de la app de escritorio. La app necesita el backend corriendo (Docker + Ollama); los pasos están en el README.
+          releaseBody: Instaladores de la app de escritorio. Trae todo adentro, no hace falta Docker. Al abrirla ofrece bajar el modelo de búsqueda.
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.args }}
+          args: --config src-tauri/tauri.bundle.conf.json ${{ matrix.args }}

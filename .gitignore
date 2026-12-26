@@ -8,3 +8,5 @@ node_modules/
 dist/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/schemas/
+build/
+desktop/src-tauri/resources/

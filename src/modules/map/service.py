@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 import numpy as np
 
 from src.modules.map import repo
+from src.modules.setup.service import wants_vectors
 from src.platform.db import connect
 
 LINKS_PER_DOCUMENT = 2
@@ -118,7 +119,8 @@ def build(signature: str) -> CachedMap:
                "preview": row["preview"], "xyz": [round(float(value), 4) for value in point]}
               for row, point in zip(rows, points)]
     owners = np.array([row["document_id"] for row in rows])
-    with_chunks = [document["id"] for document in documents if document["chunks"]]
+    placed = set(owners.tolist())
+    with_chunks = [document["id"] for document in documents if document["id"] in placed]
     centroids = np.stack([vectors[owners == document_id].mean(axis=0) for document_id in with_chunks]) if with_chunks else np.zeros((0, 1))
     payload = {"version": signature, "dims": int(vectors.shape[1]) if rows else 0, "documents": documents, "chunks": chunks, "links": merge_links(document_links(with_chunks, centroids), wiki_links(documents, linking_chunks))}
     return CachedMap(signature, payload, projection)
@@ -135,7 +137,8 @@ def current() -> CachedMap:
 
 def version() -> dict:
     with connect() as conn:
-        return {"version": repo.signature(conn), "pending": repo.pending_jobs(conn)}
+        return {"version": repo.signature(conn), "pending": repo.pending_jobs(conn),
+                "without_vector": repo.chunks_without_vector(conn) if wants_vectors() else 0}
 
 
 def build_map() -> dict:
@@ -147,6 +150,14 @@ def project_query(vector: list[float]) -> list[float] | None:
     if projection is None or len(vector) != projection.mean.shape[0]:
         return None
     return [round(float(value), 4) for value in projection.apply(np.array([vector], dtype=np.float32))[0]]
+
+
+def linked(document_id: int) -> list[str]:
+    with connect() as conn:
+        documents, rows = repo.documents(conn), repo.chunks_with_wiki_links(conn)
+    names = {document["id"]: document["name"] for document in documents}
+    ends = [(link["source"], link["target"]) for link in wiki_links(documents, rows)]
+    return sorted(names[target if source == document_id else source] for source, target in ends if document_id in (source, target))
 
 
 def similar(document_id: int, limit: int = 6) -> list[dict]:

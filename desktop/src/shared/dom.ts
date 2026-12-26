@@ -22,6 +22,11 @@ export function toast(message: string) {
   element.dataset.timer = String(window.setTimeout(() => element!.classList.remove("is-visible"), 2400));
 }
 
+export async function copyText(text: string) {
+  const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  toast(copied ? "Copiado" : "No se pudo copiar");
+}
+
 export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

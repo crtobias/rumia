@@ -3,7 +3,7 @@ import mimetypes
 
 from src.modules.documents import repo
 from src.modules.ingest import parser, pipeline
-from src.platform import storage
+from src.platform import storage, vault
 from src.platform.db import connect
 from src.platform.links import document_links
 
@@ -28,25 +28,31 @@ def clean_name(name: str) -> str:
     return "/".join(parts)
 
 
+def digest(file: bytes) -> str:
+    return hashlib.sha256(file).hexdigest()
+
+
 def upload(name: str, file: bytes, mime: str | None = None, chunking: dict | None = None) -> dict:
     name = clean_name(name)
     mime = guess_mime(name, mime)
-    content_hash = hashlib.sha256(file).hexdigest()
-    with connect() as conn:
+    content_hash = digest(file)
+    with vault.lock, connect() as conn:
         existing = repo.find_by_name(conn, name)
-        if existing and existing["content_hash"] == content_hash:
+        if existing and existing["content_hash"] == content_hash and storage.exists(existing["storage_key"]):
             return {"document_id": existing["id"], "status": "unchanged", "chunking": existing["chunking"],
                     **document_links(existing["id"], existing["storage_key"])}
         if existing:
             storage.put(existing["storage_key"], file, mime)
             repo.replace_content(conn, existing["id"], mime, len(file), content_hash)
+            repo.set_modified(conn, existing["id"], storage.modified_at(existing["storage_key"]))
             job_id = repo.insert_job(conn, existing["id"])
             return {"document_id": existing["id"], "job_id": job_id, "status": "updated",
                     "chunking": existing["chunking"], **document_links(existing["id"], existing["storage_key"])}
         chunking = pipeline.chunking_for(name, mime, chunking)
         document_id = repo.insert_document(conn, name, mime, len(file), chunking, content_hash)
-        storage_key = f"{document_id}/{name}"
+        storage_key = storage.key_for(document_id, name)
         storage.put(storage_key, file, mime)
+        repo.set_modified(conn, document_id, storage.modified_at(storage_key))
         repo.set_storage_key(conn, document_id, storage_key)
         job_id = repo.insert_job(conn, document_id)
     return {"document_id": document_id, "job_id": job_id, "status": "pending", "chunking": chunking,
@@ -77,6 +83,31 @@ def update_text(document_id: int, text: str) -> dict | None:
     return upload(document["name"], text.encode(), document["mime"])
 
 
+def describe(document_id: int, description: str) -> dict | None:
+    document = get_document(document_id)
+    if not document:
+        return None
+    if document["kind"] != "image":
+        raise ValueError("Solo se describen imágenes")
+    if not description.strip():
+        raise ValueError("Falta la descripción")
+    with connect() as conn:
+        repo.set_description(conn, document_id, description.strip())
+        repo.insert_job(conn, document_id)
+    return {"path": document["name"], "status": "described"}
+
+
+def undescribed_images() -> list[dict]:
+    with connect() as conn:
+        return repo.undescribed_images(conn)
+
+
+def queue_undescribed_images():
+    with connect() as conn:
+        for image in repo.undescribed_images(conn):
+            repo.insert_job(conn, image["id"])
+
+
 def reprocess_all() -> int:
     with connect() as conn:
         documents = repo.list_documents(conn)
@@ -99,16 +130,17 @@ def reprocess(document_id: int, chunking: dict | None = None) -> dict | None:
 
 
 def delete(document_id: int) -> bool:
-    with connect() as conn:
-        deleted = repo.delete_document(conn, document_id)
-    if deleted and deleted["storage_key"]:
-        storage.remove(deleted["storage_key"])
+    with vault.lock:
+        with connect() as conn:
+            deleted = repo.delete_document(conn, document_id)
+        if deleted and deleted["storage_key"]:
+            storage.remove(deleted["storage_key"])
     return deleted is not None
 
 
 def rename(document_id: int, new_name: str) -> dict | None:
     new_name = clean_name(new_name)
-    with connect() as conn:
+    with vault.lock, connect() as conn:
         document = repo.get_document(conn, document_id)
         if not document:
             return None
@@ -117,7 +149,8 @@ def rename(document_id: int, new_name: str) -> dict | None:
         taken = repo.find_by_name(conn, new_name)
         if taken:
             raise ValueError(f"Ya hay un documento llamado {new_name}")
-        repo.set_name(conn, document_id, new_name)
+        storage_key = storage.move(document["storage_key"], document_id, new_name)
+        repo.set_name(conn, document_id, new_name, storage_key)
         repo.insert_job(conn, document_id)
     return {"document_id": document_id, "name": new_name}
 
@@ -126,15 +159,16 @@ def move_folder(old_folder: str, new_folder: str) -> dict:
     old_folder, new_folder = clean_name(old_folder), clean_name(new_folder)
     if new_folder == old_folder or new_folder.startswith(old_folder + "/"):
         raise ValueError("No se puede mover una carpeta adentro de sí misma")
-    with connect() as conn:
+    with vault.lock, connect() as conn:
         moving = repo.names_under(conn, old_folder)
-        renamed = [(item["id"], new_folder + item["name"][len(old_folder):]) for item in moving]
+        renamed = [(item, new_folder + item["name"][len(old_folder):]) for item in moving]
         clashes = [name for _, name in renamed if repo.find_by_name(conn, name)]
         if clashes:
             raise ValueError(f"Ya existe {clashes[0]}")
-        for document_id, name in renamed:
-            repo.set_name(conn, document_id, name)
-            repo.insert_job(conn, document_id)
+        for item, name in renamed:
+            storage_key = storage.move(item["storage_key"], item["id"], name)
+            repo.set_name(conn, item["id"], name, storage_key)
+            repo.insert_job(conn, item["id"])
     return {"moved": len(renamed), "folder": new_folder}
 
 

@@ -1,6 +1,6 @@
-import type { RagEvent, RagMap, Recall } from "./api";
+import type { RagEvent, RagMap, Recall, SetupStatus, Vault } from "./api";
 
-export type View = "home" | "note" | "graph" | "live";
+export type View = "home" | "note" | "graph" | "live" | "connection";
 export type GraphMode = "graph" | "vector" | "both";
 
 export type State = {
@@ -18,6 +18,9 @@ export type State = {
   pendingJobs: number;
   recall: Recall | null;
   settingsOpen: boolean;
+  setup: SetupStatus | null;
+  setupOpen: boolean;
+  vault: Vault | null;
 };
 
 type Listener = (state: State, previous: State) => void;
@@ -39,6 +42,9 @@ export let state: State = {
   pendingJobs: 0,
   recall: null,
   settingsOpen: false,
+  setup: null,
+  setupOpen: false,
+  vault: null,
 };
 
 export function setState(patch: Partial<State>) {

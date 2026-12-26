@@ -3,7 +3,12 @@ from psycopg.types.json import Jsonb
 ENSURE_COLUMNS = """
 SELECT pg_advisory_xact_lock(4243);
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS content_hash text;
-CREATE INDEX IF NOT EXISTS documents_name ON documents (name)
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS modified bigint;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS description text;
+CREATE INDEX IF NOT EXISTS documents_name ON documents (name);
+ALTER TABLE chunks ALTER COLUMN embedding DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS chunks_words ON chunks USING gin (to_tsvector('spanish', text));
+CREATE INDEX IF NOT EXISTS chunks_without_vector ON chunks (id) WHERE embedding IS NULL
 """
 
 
@@ -27,8 +32,25 @@ def find_by_name(conn, name: str) -> dict | None:
 
 
 def replace_content(conn, document_id: int, mime: str, size: int, content_hash: str):
-    conn.execute("UPDATE documents SET mime = %s, size = %s, content_hash = %s WHERE id = %s",
+    conn.execute("UPDATE documents SET mime = %s, size = %s, content_hash = %s, description = NULL WHERE id = %s",
                  (mime, size, content_hash, document_id))
+
+
+def set_modified(conn, document_id: int, modified: int | None):
+    conn.execute("UPDATE documents SET modified = %s WHERE id = %s", (modified, document_id))
+
+
+def set_description(conn, document_id: int, description: str):
+    conn.execute("UPDATE documents SET description = %s WHERE id = %s", (description, document_id))
+
+
+def undescribed_images(conn) -> list[dict]:
+    return conn.execute("""SELECT id, name, size FROM documents
+                           WHERE mime LIKE 'image/%%' AND description IS NULL ORDER BY name""").fetchall()
+
+
+def tracked_files(conn) -> list[dict]:
+    return conn.execute("SELECT id, name, size, modified, content_hash FROM documents").fetchall()
 
 
 def set_storage_key(conn, document_id: int, storage_key: str):
@@ -46,7 +68,7 @@ def insert_job(conn, document_id: int) -> int:
 
 def get_document(conn, document_id: int) -> dict | None:
     return conn.execute("""
-        SELECT d.id, d.name, d.mime, d.size, d.storage_key, d.chunking, d.created_at,
+        SELECT d.id, d.name, d.mime, d.size, d.storage_key, d.chunking, d.description, d.created_at,
                (SELECT status FROM jobs WHERE document_id = d.id ORDER BY id DESC LIMIT 1) AS status,
                (SELECT error FROM jobs WHERE document_id = d.id ORDER BY id DESC LIMIT 1) AS error,
                (SELECT count(*) FROM chunks WHERE document_id = d.id) AS chunks
@@ -80,11 +102,11 @@ def list_jobs(conn) -> list[dict]:
     ).fetchall()
 
 
-def set_name(conn, document_id: int, name: str):
-    conn.execute("UPDATE documents SET name = %s WHERE id = %s", (name, document_id))
+def set_name(conn, document_id: int, name: str, storage_key: str):
+    conn.execute("UPDATE documents SET name = %s, storage_key = %s WHERE id = %s", (name, storage_key, document_id))
 
 
 def names_under(conn, folder: str) -> list[dict]:
     return conn.execute(
-        "SELECT id, name FROM documents WHERE starts_with(name, %s) ORDER BY id", (folder + "/",)
+        "SELECT id, name, storage_key FROM documents WHERE starts_with(name, %s) ORDER BY id", (folder + "/",)
     ).fetchall()

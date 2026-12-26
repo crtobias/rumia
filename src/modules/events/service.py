@@ -6,6 +6,7 @@ from src.modules.map import service as map_service
 from src.platform.db import connect
 
 CHUNK_TOOLS = {"search_chunks", "search"}
+MAX_RECORDED_CHARS = 200
 
 
 def ensure_table():
@@ -39,12 +40,18 @@ def summarize(tool: str, result) -> tuple[str, list[int], list[float]]:
         return f"{len(result)} resultados", [], []
     if isinstance(result, dict) and "error" in result:
         return result["error"], [], []
+    if isinstance(result, dict) and "path" in result:
+        return result["path"], [], []
     return "ok", [], []
+
+
+def shortened(value):
+    return value[:MAX_RECORDED_CHARS] + "…" if isinstance(value, str) and len(value) > MAX_RECORDED_CHARS else value
 
 
 def record(source: str, tool: str, args: dict, result, duration_ms: int, query_vector: list[float] | None = None):
     summary, chunk_ids, scores = summarize(tool, result)
-    printable = {name: value for name, value in args.items() if name != "content_base64"}
+    printable = {name: shortened(value) for name, value in args.items() if name != "content_base64"}
     with connect() as conn:
         repo.insert_event(conn, {"source": source, "tool": tool, "args": printable, "summary": summary,
                                  "chunk_ids": chunk_ids, "scores": scores, "duration_ms": duration_ms,

@@ -1,0 +1,7 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "resources": ["resources/rumia-server.tar.gz", "resources/rumia-server.id"],
+    "macOS": { "signingIdentity": "-" }
+  }
+}

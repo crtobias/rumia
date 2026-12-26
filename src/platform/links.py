@@ -15,5 +15,5 @@ def document_links(document_id: int, storage_key: str) -> dict:
     return {
         "file_url": file_url(document_id),
         "storage_uri": storage.storage_uri(storage_key),
-        "storage_url": storage.public_url(storage_key),
+        "storage_url": storage.public_url(storage_key) or file_url(document_id),
     }

@@ -91,7 +91,7 @@ export class ForceGraph {
   }
 
   private visibleDocuments(): Set<number> {
-    const all = new Set(this.map.documents.map((document) => document.id));
+    const all = new Set(this.map.documents.filter((document) => document.chunks > 0).map((document) => document.id));
     const focus = this.filters.focusDocument;
     if (focus === null) return all;
     const near = new Set([focus]);

@@ -1,14 +1,10 @@
 import type { RagEvent } from "../../shared/api";
 import { escapeHtml } from "../../shared/dom";
 import { state, subscribe } from "../../shared/store";
+import { TOOL_NAMES } from "../../shared/tools";
 import { registerWidget } from "../registry";
 
 const SHOWN = 6;
-const TOOL_NAMES: Record<string, string> = {
-  search_chunks: "buscó", read_document: "leyó", list_documents: "listó documentos", add_document: "agregó una nota",
-  add_file: "subió un archivo", update_document: "editó una nota", agenda_list: "miró la agenda",
-  agenda_add: "agendó", agenda_update: "cambió la agenda",
-};
 
 function ago(event: RagEvent): string {
   const seconds = Math.max(0, (Date.now() - new Date(event.created_at).getTime()) / 1000);
@@ -20,7 +16,7 @@ function ago(event: RagEvent): string {
 
 function detail(event: RagEvent): string {
   const args = event.args as Record<string, unknown>;
-  return String(args.query ?? args.title ?? (args.document_id ? `documento ${args.document_id}` : ""));
+  return String(args.query ?? args.title ?? args.pattern ?? args.path ?? args.source ?? (args.document_id ? `documento ${args.document_id}` : ""));
 }
 
 registerWidget({

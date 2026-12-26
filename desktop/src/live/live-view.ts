@@ -3,6 +3,7 @@ import type { RagEvent } from "../shared/api";
 import { escapeHtml, plainText } from "../shared/dom";
 import { icon } from "../shared/icons";
 import { activeEvent, setState, state, subscribe } from "../shared/store";
+import { READING_TOOLS, WRITING_TOOLS } from "../shared/tools";
 import { Cube } from "../vector/cube";
 
 const STAGES = ["Claude", "MCP", "Embeddings", "pgvector", "Storage"];
@@ -12,7 +13,7 @@ function stagePath(event: RagEvent): number[] {
   const viaClaude = event.source === "claude";
   const start = viaClaude ? [0, 1] : [];
   if (event.tool.startsWith("search")) return [...start, 2, 3];
-  if (event.tool === "read_document" || event.tool === "add_file" || event.tool === "add_document") return [...start, 4];
+  if (READING_TOOLS.has(event.tool) || WRITING_TOOLS.has(event.tool)) return [...start, 4];
   return [...start, 3];
 }
 
@@ -77,7 +78,7 @@ export function mountLiveView(host: HTMLElement) {
     list.innerHTML = [...state.events].reverse().map((event) => `
       <button class="event ${event.id === state.activeEvent ? "is-active" : ""}" data-event="${event.id}">
         <span class="row"><span class="swatch" style="width:8px;height:8px;flex-basis:8px;background:${event.id === state.activeEvent ? "var(--live)" : "var(--faint)"}"></span>
-          <span class="tool" style="color:${event.tool.startsWith("search") ? "var(--live-text)" : event.tool === "read_document" ? "var(--ok)" : "var(--accent-text)"}">${escapeHtml(toolLabel(event))}</span>
+          <span class="tool" style="color:${event.tool.startsWith("search") ? "var(--live-text)" : READING_TOOLS.has(event.tool) ? "var(--ok)" : "var(--accent-text)"}">${escapeHtml(toolLabel(event))}</span>
           <span class="time">${timeOf(event)}</span></span>
         <span class="args">${escapeHtml(describeArgs(event))}</span>
         <span class="sum">${escapeHtml(event.summary)} · ${event.duration_ms} ms</span>
@@ -93,11 +94,11 @@ export function mountLiveView(host: HTMLElement) {
     }
     const path = stagePath(event);
     stageTimers = path.map((stage, step) => window.setTimeout(() => stageElements[stage].classList.add("is-on"), step * STAGE_STEP_MS));
-    note.textContent = event.tool.startsWith("search") ? "Buscando los chunks más parecidos" : event.tool === "read_document" ? "Abriendo el archivo original" : event.tool;
+    note.textContent = event.tool.startsWith("search") ? "Buscando los chunks más parecidos" : READING_TOOLS.has(event.tool) ? "Abriendo el archivo original" : event.tool;
   }
 
   function renderResults(event: RagEvent | undefined) {
-    const isRead = event?.tool === "read_document";
+    const isRead = event !== undefined && READING_TOOLS.has(event.tool);
     resultsTitle.textContent = isRead ? "Chunks del archivo abierto" : "Chunks devueltos";
     if (!event?.chunk_ids.length) {
       results.innerHTML = `<p class="empty">${event ? "Este pedido no tocó chunks." : "Elegí un pedido."}</p>`;

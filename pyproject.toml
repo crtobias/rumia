@@ -8,8 +8,18 @@ dependencies = [
     "mcp>=2.3.0",
     "minio>=7.2.20",
     "numpy>=2.5.5",
+    "psutil>=7.0.0",
+    "psycopg-pool>=3.3.4",
     "psycopg[binary]>=3.3.9",
     "pypdf>=7.2.0",
     "python-multipart>=0.0.34",
     "uvicorn>=0.55.0",
+    "watchfiles>=1.0",
+]
+
+[dependency-groups]
+desktop = [
+    "pixeltable-pgserver==0.7.2",
+    "pyinstaller>=6.16",
+    "zstandard>=0.25",
 ]

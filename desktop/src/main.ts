@@ -1,30 +1,39 @@
 import { loadRecall, mountSettingsDialog } from "./settings/settings-dialog";
-import { shortName } from "./shared/colors";
+import { waitForServer } from "./setup/boot-screen";
+import { mountSetupDialog, setupPill } from "./setup/setup-dialog";
+import { documentKind, shortName } from "./shared/colors";
 import { mountExplorer } from "./explorer/explorer";
 import { mountGraphView } from "./graph/graph-view";
 import { mountLiveView } from "./live/live-view";
 import { mountNoteView } from "./note/note-view";
-import { api, API_URL, type RagEvent } from "./shared/api";
+import { api, API_URL, type DocumentSummary, type RagEvent } from "./shared/api";
 import { escapeHtml, h } from "./shared/dom";
 import { icon } from "./shared/icons";
 import { setState, state, subscribe, type View } from "./shared/store";
 import { mountSidebar } from "./sidebar/sidebar";
 import { startTheme } from "./shared/theme";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { mountConnectionView } from "./connection/connection-view";
+import { WRITING_TOOLS } from "./shared/tools";
 import { isTauri, onBroadcast } from "./shared/bridge";
 import { mountHomeView } from "./widgets/home-view";
 import { reopenPopouts } from "./widgets/popout";
 import { mountWidgetWindow } from "./widgets/widget-window";
 
-const MAP_REFRESH_MS = 15000;
+const MAP_REFRESH_MS = 5000;
 const VERSION_POLL_MS = 3000;
 const MAP_REFETCH_WHILE_INDEXING_MS = 10000;
-const MAP_CHANGING_TOOLS = new Set(["add_document", "add_file", "reprocess_document"]);
 const MAX_EVENTS = 200;
+const CHUNKS_PER_BATCH = 8;
 const MIN_EVENT_MS = 1600;
-const VIEWS: [View, string, string][] = [["home", "Inicio", "home"], ["note", "Documentos", "file"], ["graph", "Grafo y vector", "graph"], ["live", "En vivo", "live"]];
+const VIEWS: [View, string, string][] = [["home", "Inicio", "home"], ["note", "Documentos", "file"], ["graph", "Grafo y vector", "graph"], ["live", "En vivo", "live"], ["connection", "Conexión", "plug"]];
 
 let lastMapFetch = 0;
+
+function firstReadable(documents: DocumentSummary[]): number | null {
+  const note = documents.find((document) => documentKind(document.name, document.mime) === "markdown");
+  return (note ?? documents[0])?.id ?? null;
+}
 
 async function refreshMap() {
   const map = await api.map().catch(() => null);
@@ -33,21 +42,22 @@ async function refreshMap() {
     setState({ connected: false });
     return;
   }
-  const openDocument = state.openDocument ?? map.documents[0]?.id ?? null;
+  const openDocument = state.openDocument ?? firstReadable(map.documents);
   setState(map.version === state.map.version ? { connected: true, openDocument } : { map, connected: true, openDocument });
 }
 
 async function pollVersion() {
   const current = await api.mapVersion().catch(() => null);
-  window.setTimeout(pollVersion, current?.pending ? VERSION_POLL_MS : MAP_REFRESH_MS);
+  window.setTimeout(pollVersion, current?.pending || current?.without_vector || !current ? VERSION_POLL_MS : MAP_REFRESH_MS);
   if (!current) {
     setState({ connected: false });
     return;
   }
-  if (current.pending !== state.pendingJobs || !state.connected) setState({ pendingJobs: current.pending, connected: true });
+  const pending = current.pending + Math.ceil((current.without_vector ?? 0) / CHUNKS_PER_BATCH);
+  if (pending !== state.pendingJobs || !state.connected) setState({ pendingJobs: pending, connected: true });
   if (!state.settingsOpen) loadRecall();
   const stale = current.version !== state.map.version;
-  const indexing = current.pending > 0;
+  const indexing = pending > 0;
   if (stale && (!indexing || performance.now() - lastMapFetch > MAP_REFETCH_WHILE_INDEXING_MS)) await refreshMap();
 }
 
@@ -74,7 +84,7 @@ function receive(event: RagEvent) {
   setState({ events: [...state.events, event].slice(-MAX_EVENTS), unseenLive: state.view !== "live" });
   queue.push(event.id);
   playQueue();
-  if (MAP_CHANGING_TOOLS.has(event.tool)) window.setTimeout(refreshMap, 3000);
+  if (WRITING_TOOLS.has(event.tool)) window.setTimeout(refreshMap, 3000);
 }
 
 async function connectEvents() {
@@ -114,7 +124,7 @@ function mountTabs(host: HTMLElement) {
   });
   const sync = () => {
     const documentName = state.map.documents.find((document) => document.id === state.openDocument)?.name ?? "Sin documento";
-    const labels: Record<View, string> = { home: "Inicio", note: escapeHtml(shortName(documentName)), graph: "Grafo y vector", live: `${state.unseenLive ? '<span class="dot blink"></span>' : ""}En vivo` };
+    const labels: Record<View, string> = { home: "Inicio", note: escapeHtml(shortName(documentName)), graph: "Grafo y vector", live: `${state.unseenLive ? '<span class="dot blink"></span>' : ""}En vivo`, connection: "Conexión" };
     host.innerHTML = VIEWS.map(([view]) => `<button class="tab ${view === state.view ? "is-active" : ""}" role="tab" aria-selected="${view === state.view}" data-view="${view}">${labels[view]}</button>`).join("");
   };
   subscribe((current, previous) => {
@@ -129,8 +139,9 @@ function mountStatusBar(host: HTMLElement) {
     const last = state.events.at(-1);
     host.innerHTML = `
       <span>${state.map.documents.length} documentos</span>
-      <span>${state.map.chunks.length} chunks</span>
+      <span>${state.map.documents.reduce((total, document) => total + document.chunks, 0)} chunks</span>
       ${state.recall ? `<button class="recall-pill" data-action="settings" title="Cambiar el recall">recall · top ${state.recall.top_k}${state.recall.max_distance !== null ? ` · ≤ ${state.recall.max_distance.toFixed(2)}` : ""}${state.recall.override_agent ? " · fijo" : ""}</button>` : ""}
+      ${setupPill(state.setup)}
       ${state.pendingJobs ? `<span class="indexing">indexando · ${state.pendingJobs} en cola</span>` : ""}
       <span>${last ? `último pedido: ${escapeHtml(last.tool)}` : "sin pedidos"}</span>
       <span class="${state.connected ? "ok" : "bad"}">● ${state.connected ? `API ${new URL(API_URL).host}` : "sin conexión con la API"}</span>`;
@@ -146,7 +157,7 @@ function mountApp(root: HTMLElement) {
   const explorer = h("aside");
   const main = h("main", "main");
   const tabs = h("div");
-  const views: Record<View, HTMLElement> = { home: h("section", "view"), note: h("section", "view"), graph: h("section", "view"), live: h("section", "view") };
+  const views: Record<View, HTMLElement> = { home: h("section", "view"), note: h("section", "view"), graph: h("section", "view"), live: h("section", "view"), connection: h("section", "view") };
   const sidebar = h("aside");
   const statusBar = h("footer");
   main.append(tabs, ...Object.values(views));
@@ -160,11 +171,14 @@ function mountApp(root: HTMLElement) {
   mountGraphView(views.graph);
   mountLiveView(views.live);
   mountHomeView(views.home);
+  mountConnectionView(views.connection);
   mountSidebar(sidebar);
   mountStatusBar(statusBar);
   mountSettingsDialog();
+  mountSetupDialog();
   statusBar.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest("[data-action=settings]")) setState({ settingsOpen: true });
+    if ((event.target as HTMLElement).closest("[data-action=setup]")) setState({ setupOpen: true });
   });
 
   const showView = () => Object.entries(views).forEach(([name, element]) => { element.style.display = name === state.view ? "" : "none"; });
@@ -185,7 +199,9 @@ const root = document.querySelector<HTMLElement>("#app")!;
 const widgetId = new URLSearchParams(location.search).get("widget");
 startTheme();
 if (widgetId) mountWidgetWindow(root, widgetId);
-else {
+else waitForServer().then(startApp);
+
+function startApp() {
   mountApp(root);
   refreshMap();
   connectEvents();

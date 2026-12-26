@@ -1,6 +1,6 @@
-import { api, API_URL, API_URL_STORAGE_KEY, DEFAULT_API_URL, type ModelInfo, type Models, type Recall, type SearchHit } from "../shared/api";
+import { api, API_URL, API_URL_STORAGE_KEY, LOCAL_API_URL, type ModelInfo, type Models, type Recall, type SearchHit } from "../shared/api";
 import { shortName } from "../shared/colors";
-import { escapeHtml, h, toast } from "../shared/dom";
+import { copyText, escapeHtml, h, toast } from "../shared/dom";
 import { setState, state, subscribe } from "../shared/store";
 import { ACCENTS, applyAppearance, loadAppearance, THEMES } from "../shared/theme";
 
@@ -10,23 +10,6 @@ const DEFAULT_MAX_DISTANCE = 0.5;
 export async function loadRecall() {
   const recall = await api.recall().catch(() => null);
   if (recall && JSON.stringify(recall) !== JSON.stringify(state.recall)) setState({ recall });
-}
-
-export const MCP_URL = mcpUrlFor(API_URL);
-
-function mcpUrlFor(apiUrl: string) {
-  const url = new URL(apiUrl);
-  url.port = "8001";
-  url.pathname = "/mcp";
-  return url.toString();
-}
-
-function claudeCodeCommand() {
-  return `claude mcp add -s user -t http rumia ${MCP_URL}`;
-}
-
-function mcpJson() {
-  return JSON.stringify({ mcpServers: { rumia: { type: "http", url: MCP_URL } } }, null, 2);
 }
 
 const MODEL_ROLES: Record<string, string> = { embeddings: "Embeddings (búsqueda)", vision: "Visión (imágenes)" };
@@ -44,10 +27,6 @@ function modelRow(info: ModelInfo) {
 
 function renderModels(list: HTMLElement, models: Models | null) {
   list.innerHTML = models ? [models.embeddings, models.vision].map(modelRow).join("") : `<li class="empty-row">No se pudo leer la API.</li>`;
-}
-
-function copyBlock(label: string, text: string) {
-  return `<div class="copy-block"><span class="row"><span>${escapeHtml(label)}</span><button class="pill-btn" data-copy="${escapeHtml(text)}">Copiar</button></span><pre>${escapeHtml(text)}</pre></div>`;
 }
 
 export function mountSettingsDialog() {
@@ -88,18 +67,18 @@ export function mountSettingsDialog() {
         <h3>Modelos locales</h3>
         <p class="hint">Todo corre en tu compu con Ollama. Rumia no tiene un agente propio: busca con embeddings y el que razona y responde es tu agente (Claude u otro) por MCP.</p>
         <ul class="model-list" aria-live="polite"><li class="empty-row">Revisando Ollama…</li></ul>
-        <p class="hint">Se cambian con <code>EMBED_MODEL</code> y <code>VISION_MODEL</code> en el <code>.env</code> del backend. Si cambiás el de embeddings hay que reindexar todo.</p>
+        <button type="button" class="pill-btn" data-action="setup" hidden>Elegir modelos</button>
+        <p class="hint" data-server-only>Se cambian con <code>EMBED_MODEL</code> y <code>VISION_MODEL</code> en el <code>.env</code> del backend. Si cambiás el de embeddings hay que reindexar todo.</p>
       </section>
       <section>
-        <h3>Conectar tu agente (MCP)</h3>
-        <p class="hint">Rumia le da a Claude sus herramientas: buscar chunks, leer y editar notas, y la agenda. Pegá esto en una terminal y reiniciá Claude Code. Después pedile <em>"buscá en rumia…"</em> y miralo en <strong>En vivo</strong>.</p>
-        ${copyBlock("Claude Code", claudeCodeCommand())}
-        ${copyBlock("Claude Desktop, Cursor u otro cliente", mcpJson())}
+        <h3>Conectar tu agente</h3>
+        <p class="hint">La carpeta, el MCP, quién usa los modelos y la guía para agentes están en Conexión.</p>
+        <button type="button" class="pill-btn" data-action="connection">Abrir Conexión</button>
       </section>
       <section>
         <h3>Conexión</h3>
         <label class="field"><span>URL de la API</span><input type="url" name="api_url" spellcheck="false"></label>
-        <p class="hint">Se aplica al recargar. Por defecto ${escapeHtml(DEFAULT_API_URL)}.</p>
+        <p class="hint">Se aplica al recargar. Por defecto ${escapeHtml(LOCAL_API_URL)}.</p>
       </section>
     </form>`;
   document.body.append(dialog);
@@ -182,21 +161,31 @@ export function mountSettingsDialog() {
   });
   field("api_url").addEventListener("change", () => {
     const value = field("api_url").value.trim();
-    value && value !== DEFAULT_API_URL ? localStorage.setItem(API_URL_STORAGE_KEY, value) : localStorage.removeItem(API_URL_STORAGE_KEY);
+    value && value !== LOCAL_API_URL ? localStorage.setItem(API_URL_STORAGE_KEY, value) : localStorage.removeItem(API_URL_STORAGE_KEY);
     toast("Recargá la app para usar la nueva URL");
   });
-  dialog.addEventListener("click", async (event) => {
+  dialog.addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-copy]");
     if (!button) return;
     event.preventDefault();
-    const copied = await navigator.clipboard.writeText(button.dataset.copy!).then(() => true, () => false);
-    toast(copied ? "Copiado" : "No se pudo copiar");
+    copyText(button.dataset.copy!);
+  });
+  dialog.querySelector("[data-action=setup]")!.addEventListener("click", () => {
+    dialog.close();
+    setState({ setupOpen: true });
+  });
+  dialog.querySelector("[data-action=connection]")!.addEventListener("click", () => {
+    dialog.close();
+    setState({ view: "connection" });
   });
   dialog.addEventListener("close", () => setState({ settingsOpen: false }));
 
   subscribe((current, previous) => {
     if (current.settingsOpen && !previous.settingsOpen) {
       if (current.recall) fill(current.recall);
+      const managed = current.setup?.managed ?? false;
+      dialog.querySelector<HTMLElement>("[data-action=setup]")!.hidden = !managed;
+      dialog.querySelector<HTMLElement>("[data-server-only]")!.hidden = managed;
       api.models().catch(() => null).then((models) => renderModels(dialog.querySelector(".model-list")!, models));
       dialog.showModal();
     }

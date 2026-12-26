@@ -1,5 +1,4 @@
 from src.modules.ingest import chunker, parser
-from src.platform import vision
 
 VISION_CHUNKING = {"strategy": "vision"}
 DEFAULT_BY_KIND = {"markdown": {"strategy": "markdown"}, "pdf": {"strategy": "paragraph"}}
@@ -22,14 +21,17 @@ def embedding_text(name: str, chunk: dict) -> str:
     return f"{context}\n{chunk['text']}"
 
 
-def build_chunks(name: str, mime: str, file: bytes, chunking: dict | None) -> list[dict]:
-    if parser.file_kind(name, mime) == "image":
-        return [{"kind": "image", "text": f"Imagen {name}\n{vision.describe(file, mime)}", "location": {}}]
+def build_chunks(name: str, mime: str, file: bytes, chunking: dict | None, description: str | None = None) -> list[dict]:
+    kind = parser.file_kind(name, mime)
+    if kind == "image":
+        return [{"kind": "image", "text": f"Imagen {name}\n{description}", "location": {}}] if description else []
+    if kind == "other":
+        return []
     sections = parser.to_sections(name, file, mime)
     return [{"kind": "text", **chunk} for chunk in chunker.split(sections, chunking)]
 
 
 def preview_chunks(name: str, mime: str, file: bytes, chunking: dict | None) -> list[dict]:
     if parser.file_kind(name, mime) == "image":
-        return [{"kind": "image", "text": "La imagen la describe el modelo de visión al procesarla.", "location": {}}]
+        return [{"kind": "image", "text": "La imagen la describe el modelo de visión o tu agente.", "location": {}}]
     return build_chunks(name, mime, file, chunking)

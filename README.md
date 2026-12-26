@@ -30,32 +30,9 @@ Está pensada para **entender cómo funciona un RAG de verdad**:
 
 ## Instalarlo
 
-Rumia tiene dos partes: el **backend** (base de datos, API, MCP y workers, en Docker) y la **app de escritorio**. La app sola no hace nada: necesita el backend corriendo.
-
-### 1. Lo que hace falta en cualquier sistema
-
-1. **Docker:** [Docker Desktop](https://docs.docker.com/get-docker/) en Windows y Linux; en Mac sirve Docker Desktop u [OrbStack](https://orbstack.dev).
-2. **Ollama:** [ollama.com](https://ollama.com) (hay instalador para Mac, Windows y Linux). Después, en una terminal:
-
-   ```bash
-   ollama pull bge-m3
-   ```
-
-3. **Este repo:** bajalo con `git clone https://github.com/crtobias/rumia` o con el botón **Code › Download ZIP**.
-
-### 2. Levantar el backend
-
-En la carpeta del repo, con Docker abierto:
-
-```bash
-docker compose up -d --build
-```
-
-La primera vez tarda unos minutos. Queda corriendo la API en http://localhost:8000 y el MCP en http://localhost:8001/mcp. Para apagarlo: `docker compose down` (tus notas quedan guardadas).
-
-### 3. Instalar la app
-
-Bajá el instalador de tu sistema desde [Releases](https://github.com/crtobias/rumia/releases):
+1. Bajá el instalador de tu sistema desde [Releases](https://github.com/crtobias/rumia/releases).
+2. Abrilo. No hace falta Docker, Python ni la terminal: la base de datos, la API y el MCP vienen adentro.
+3. La primera vez, Rumia mira tu compu y te ofrece bajar lo que falta (Ollama y el modelo `bge-m3`). Con **Usar sin modelos** funciona igual, buscando por palabras.
 
 | Sistema | Archivo |
 |---|---|
@@ -64,18 +41,77 @@ Bajá el instalador de tu sistema desde [Releases](https://github.com/crtobias/r
 | Windows 10 / 11 | `Rumia_x.y.z_x64-setup.exe` (o el `.msi`) |
 | Linux | `.AppImage`, `.deb` o `.rpm` |
 
-La app no está firmada, así que el sistema avisa la primera vez:
+La app no tiene firma paga, así que el sistema avisa la primera vez:
 
-- **Mac:** si dice que está dañada o que no se puede abrir, en una terminal corré `xattr -cr /Applications/Rumia.app` y abrila de nuevo.
+- **Mac:** Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente**.
 - **Windows:** en el cartel azul de SmartScreen, tocá **Más información › Ejecutar de todas formas**.
 - **Linux (AppImage):** `chmod +x Rumia*.AppImage` y abrilo.
 
-### Armar el instalador vos
+### Tu carpeta
 
-Con Node 22+ y [Rust](https://rustup.rs):
+La primera vez, Rumia crea `Rumia` en tu carpeta personal. Es una carpeta común: podés abrirla con Obsidian o con cualquier editor. En **Conexión › Usar otra carpeta** la apuntás a una que ya tengas, por ejemplo tu vault de Obsidian. No copia nada: lee tus archivos donde están y solo agrega `RUMIA.md`, la guía para agentes.
+
+- La verdad son los archivos; la base de datos es un índice que se arma solo.
+- Los cambios hechos desde afuera aparecen en segundos.
+- Lo que borrás desde Rumia va a `.trash`, adentro de la carpeta.
+- No lee archivos ni carpetas ocultas (`.git`, `.env`), ni `node_modules`.
+
+### Quién hace el trabajo
+
+En **Conexión** elegís:
+
+- **Mixto (recomendado):** tu compu busca por significado y tu agente describe las imágenes.
+- **Todo con modelos locales:** tu compu hace las dos cosas.
+- **Solo tu agente:** sin modelos. Se busca por palabras y por el grafo.
+
+### Requisitos mínimos por función
+
+| Función | RAM | Placa de video | Descarga |
+|---|---|---|---|
+| Notas, grafo de links, agenda, búsqueda por palabras y MCP | La que pida tu sistema | No hace falta | Nada |
+| Búsqueda por significado y mapa 3D (`bge-m3`) | 4 GB | No hace falta | 1,2 GB, más Ollama si no lo tenés |
+| Leer imágenes (`qwen2.5vl:3b`) | 8 GB | Apple Silicon o NVIDIA de 6 GB | 3,2 GB |
+| Leer imágenes sin placa | 16 GB | No hace falta, pero va lento | 3,2 GB |
+| Leer imágenes con el modelo grande (`qwen2.5vl:7b`) | 24 GB | Apple Silicon o NVIDIA de 6 GB | 6 GB |
+
+Con 6 GB de RAM y sin placa, Rumia deja activar solo la búsqueda por significado. Para bajar modelos necesitás libre el doble de la descarga, más 2 GB. Ollama pesa cerca de 1,8 GB en Windows y Linux, y 200 MB en Mac. Las placas AMD e Intel todavía no se detectan: cuentan como sin placa.
+
+### Cómo arranca
+
+```mermaid
+flowchart TD
+  A[Abrís Rumia] --> B[La app prepara su motor]
+  B --> C[Base de datos, API y MCP locales]
+  C --> D[Ya podés escribir, importar y buscar por palabras]
+  D --> E{¿Querés buscar por significado?}
+  E -- No --> D
+  E -- Sí --> F{¿Hay un Ollama que sirva?}
+  F -- Sí --> H
+  F -- No o viejo --> G[Lo baja en su carpeta, sin tocar el tuyo]
+  G --> H{¿Está bge-m3?}
+  H -- No --> I[Lo baja: 1,2 GB]
+  H -- Sí --> J[Suma los vectores a tus notas]
+  I --> J
+  J --> K[Mapa 3D y búsqueda por significado]
+```
+
+El agente puede usar Rumia por MCP mientras la app está abierta. La base y los archivos quedan en la carpeta de datos de la app (en Mac, `~/Library/Application Support/io.github.crtobias.rumia`).
+
+### Con Docker (servidores)
+
+Para tenerla siempre prendida en un servidor: instalá Ollama, corré `ollama pull bge-m3` y después `docker compose up -d --build`. Para pasar esa biblioteca a la app, con la app cerrada y Docker prendido:
 
 ```bash
-cd desktop && npm install && npm run tauri build
+uv run --group desktop python packaging/import_from_docker.py --data-dir "$HOME/Library/Application Support/io.github.crtobias.rumia/library" --vault "$HOME/Rumia importada"
+```
+
+### Armar el instalador vos
+
+Con Node 22+, [uv](https://docs.astral.sh/uv/) y [Rust](https://rustup.rs):
+
+```bash
+uv run --group desktop python packaging/build_server.py
+cd desktop && npm install && npm run bundle
 ```
 
 Queda en `desktop/src-tauri/target/release/bundle/`. Cada sistema se arma en su propia máquina (en Linux hacen falta además `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` y `patchelf`).
@@ -94,7 +130,7 @@ Para desarrollar: `cd desktop && npm install && npm run tauri dev`. Sin Rust tam
    claude mcp add -s user -t http rumia http://localhost:8001/mcp
    ```
 
-   Reiniciá Claude Code y pedile *"buscá en rumia qué es el reranking"*. Mirá la pestaña **En vivo**. Para otros clientes (Claude Desktop, Cursor), el JSON está en **Ajustes › Conectar tu agente**, con botón de copiar. El repo también trae un `.mcp.json` si abrís Claude Code en esta carpeta.
+   Reiniciá Claude Code y pedile *"buscá en rumia qué es el reranking"*. Mirá la pestaña **En vivo**. En **Conexión** están los comandos para Claude Code, Codex, Gemini CLI y otros, con botón de copiar. El repo también trae un `.mcp.json` si abrís Claude Code en esta carpeta.
 
 Rumia no trae un agente propio: busca con embeddings locales (Ollama) y el que razona es tu agente. En **Ajustes › Modelos locales** ves qué modelo usa cada cosa y si está instalado.
 
@@ -134,7 +170,7 @@ En **Grafo y vector › Filtros › Fuerzas** ajustás el grafo como en Obsidian
 
 ## Editar una nota
 
-En una nota de markdown o texto, tocá **Editar**, cambiá lo que quieras y guardá con **Guardar y reindexar** (o ⌘S / Ctrl+S). Rumia borra los chunks viejos, vuelve a cortar la nota y calcula los embeddings de nuevo, así que cambia su lugar en el cubo y en las búsquedas. Lo que editás es la copia que guarda Rumia, no el archivo original de tu carpeta. El agente puede hacer lo mismo con la tool MCP `update_document`.
+En una nota de markdown o texto, tocá **Editar**, cambiá lo que quieras y guardá con **Guardar y reindexar** (o ⌘S / Ctrl+S). Rumia borra los chunks viejos, vuelve a cortar la nota y calcula los embeddings de nuevo, así que cambia su lugar en el cubo y en las búsquedas. Lo que editás es el archivo de tu carpeta. El agente puede hacer lo mismo con `edit_file`.
 
 ## Medir si mejoró
 
@@ -151,7 +187,7 @@ Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una no
 1. `POST /documents` guarda el archivo en el storage (S3) y crea un **job** `pending`. Responde enseguida.
 2. Un **worker** toma el job con `FOR UPDATE SKIP LOCKED`: con varios workers, cada uno agarra uno distinto.
 3. El worker **parsea** (PDF o texto), **corta en chunks** (por títulos en markdown, por párrafos en PDF), pide los **embeddings** a Ollama y guarda cada chunk con su vector.
-4. `GET /search` y la tool MCP `search_chunks` pasan la pregunta a vector y devuelven los chunks más cercanos según el recall elegido.
+4. `GET /search` y la tool MCP `search` pasan la pregunta a vector y devuelven los chunks más cercanos según el recall elegido.
 5. Cada búsqueda queda en `events` y la app la recibe al instante por SSE (`/events/stream`).
 
 | Capa | Dónde |
@@ -168,7 +204,12 @@ Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una no
 
 ### Tools MCP
 
-`search_chunks`, `read_document`, `list_documents` (filtra por carpeta o nombre), `add_document`, `add_file`, `update_document`, `rename_document`, `move_folder`, `agenda_list`, `agenda_add`, `agenda_update`, `preview_chunking`, `reprocess_document`, `list_chunking_strategies`. El servidor está en `http://localhost:8001/mcp`.
+- **Buscar:** `search` (por significado), `graph` (links y parecidas), `grep` (texto exacto), `list_files`.
+- **Leer y guardar:** `read_file` (también muestra imágenes), `write_file`, `edit_file`, `save_file`, `describe_image`, `move`, `delete`.
+- **Agenda:** `agenda_list`, `agenda_add`, `agenda_update`.
+- **Guía:** `guide`. El agente recibe la misma guía al conectarse: es el `RUMIA.md` de tu carpeta y la podés editar.
+
+Las rutas son relativas a la carpeta. El servidor está en `http://localhost:8001/mcp`.
 
 ### Endpoints
 
@@ -176,6 +217,7 @@ Con `bge-m3` da Hit@1 6/10, Hit@3 9/10 y Hit@5 10/10: con top-3 se pierde una no
 - Documentos: `POST /documents` · `POST /documents/text` · `GET /documents/find?name=` · `GET /documents/{id}/raw` · `PUT /documents/{id}/text` · `PATCH /documents/{id}` (renombrar/mover) · `POST /folders/move` · `GET /documents` · `GET /documents/{id}/chunks` · `POST /documents/{id}/reprocess` · `POST /documents/reprocess` · `DELETE /documents/{id}`
 - Búsqueda y recall: `GET /search?q=` · `GET /settings/recall` · `PUT /settings/recall` · `GET /settings/models`
 - Mapa: `GET /map` · `GET /map/version` · `GET /documents/{id}/similar`
+- Carpeta y guía: `GET /vault` · `PUT /vault` · `POST /vault/open` · `GET /guide`
 - Eventos: `GET /events` · `GET /events/stream`
 
 ## Configuración
@@ -196,7 +238,7 @@ La columna de vectores es `vector(1024)`, el tamaño de `bge-m3`. Si usás un mo
 ## Qué falta
 
 - Búsqueda híbrida (full-text + vectores) y reranking.
-- Imágenes: el parser las describe con un modelo de visión (`qwen2.5vl:3b`), pero todavía no está probado a fondo.
+- Imágenes con el modelo local (`qwen2.5vl:3b`): todavía no está probado a fondo.
 - Interfaz en inglés.
 
 ## Licencia

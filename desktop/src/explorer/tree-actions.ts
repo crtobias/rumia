@@ -49,6 +49,13 @@ function failed(error: unknown) {
 
 export type TreeActions = ReturnType<typeof createTreeActions>;
 
+function deleteWarning(document: DocumentSummary): string {
+  const name = fileName(document.name);
+  return state.vault?.managed
+    ? `"${name}" sale de tu carpeta y va a .trash. Lo podés recuperar desde ahí.`
+    : `Se borra "${name}" de Rumia con sus chunks. No se puede deshacer. El archivo original de tu carpeta no se toca.`;
+}
+
 export function createTreeActions(refresh: () => Promise<void>, openFolder: (path: string) => void) {
   async function newNote(folder: string) {
     const name = freeNoteName(folder);
@@ -136,7 +143,7 @@ export function createTreeActions(refresh: () => Promise<void>, openFolder: (pat
   }
 
   async function deleteDocument(document: DocumentSummary) {
-    const sure = await confirmAction("Borrar nota", `Se borra "${fileName(document.name)}" de Rumia con sus chunks. No se puede deshacer. El archivo original de tu carpeta no se toca.`, "Borrar");
+    const sure = await confirmAction("Borrar nota", deleteWarning(document), "Borrar");
     if (!sure) return;
     try {
       await api.deleteDocument(document.id);

@@ -17,18 +17,37 @@ def claim_job(conn, worker: str) -> dict | None:
 
 def get_document(conn, document_id: int) -> dict:
     return conn.execute(
-        "SELECT name, mime, storage_key, chunking FROM documents WHERE id = %s", (document_id,)
+        "SELECT name, mime, storage_key, chunking, description FROM documents WHERE id = %s", (document_id,)
     ).fetchone()
 
 
-def replace_chunks(conn, document_id: int, chunks: list[dict], vectors: list[list[float]]):
+def set_description(conn, document_id: int, description: str):
+    conn.execute("UPDATE documents SET description = %s WHERE id = %s", (description, document_id))
+
+
+def replace_chunks(conn, document_id: int, chunks: list[dict], vectors: list[list[float] | None]):
     conn.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
     for position, (chunk, vector) in enumerate(zip(chunks, vectors)):
         conn.execute(
             """INSERT INTO chunks (document_id, position, kind, text, location, embedding)
                VALUES (%s, %s, %s, %s, %s, %s::vector)""",
-            (document_id, position, chunk["kind"], chunk["text"], Jsonb(chunk["location"]), to_vector(vector)),
+            (document_id, position, chunk["kind"], chunk["text"], Jsonb(chunk["location"]), to_vector(vector) if vector else None),
         )
+
+
+def chunks_without_vector(conn, limit: int) -> list[dict]:
+    return conn.execute("""
+        SELECT c.id, c.text, c.location, d.name FROM chunks c JOIN documents d ON d.id = c.document_id
+        WHERE c.embedding IS NULL ORDER BY c.id LIMIT %s FOR UPDATE OF c SKIP LOCKED
+    """, (limit,)).fetchall()
+
+
+def set_vector(conn, chunk_id: int, vector: list[float]):
+    conn.execute("UPDATE chunks SET embedding = %s::vector WHERE id = %s", (to_vector(vector), chunk_id))
+
+
+def release_running_jobs(conn):
+    conn.execute("UPDATE jobs SET status = 'pending' WHERE status = 'running'")
 
 
 def finish_job(conn, job_id: int, status: str, error: str | None = None):

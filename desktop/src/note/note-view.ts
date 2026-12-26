@@ -8,6 +8,10 @@ import { setState, state, subscribe } from "../shared/store";
 import { EDIT_REQUEST_EVENT } from "../explorer/tree-actions";
 
 const FLASH_MS = 2200;
+const EMPTY_TEXTS: Record<string, string> = {
+  imagen: "Nadie describió esta imagen todavía, así que no aparece en la búsqueda. Pedíselo a tu agente o activá la lectura de imágenes en Conexión.",
+  archivo: "Rumia guarda este archivo, pero no lee lo que tiene adentro.",
+};
 
 async function openExternal(href: string) {
   if (!/^(https?:|mailto:)/i.test(href)) return toast(href);
@@ -95,14 +99,17 @@ export function mountNoteView(host: HTMLElement) {
     chunks = await api.chunks(summary.id).catch(() => []);
     if (loadedFor !== summary.id) return;
     const color = colorForDocument(summary.id);
+    const kind = documentKind(summary.name, summary.mime);
+    const picture = kind === "imagen" ? `<img class="note-image" src="${api.fileUrl(summary.id)}" alt="${escapeHtml(shortName(summary.name))}">` : "";
     const render = documentKind(summary.name, summary.mime) === "markdown" ? renderMarkdown : renderPlainText;
     article.innerHTML = `
       <h1>${escapeHtml(shortName(summary.name).replace(/\.[^.]+$/, ""))}</h1>
       <div class="chips"><span class="chip">${chunks.length} chunks</span><span class="chip">${escapeHtml(summary.mime)}</span></div>
+      ${picture}
       ${chunks.map((chunk, index) => `
         <section class="chunk" data-chunk="${chunk.id}" style="background:${tint(color, index % 2 ? "14" : "0d")};border-color:${tint(color, "30")}">
           <span class="chunk-tag">#${index + 1} · ${chunk.text.length} letras</span><div class="md">${render(chunk.text)}</div>
-        </section>`).join("") || `<p class="empty">Todavía no tiene chunks (se está procesando o falló).</p>`}`;
+        </section>`).join("") || `<p class="empty">${EMPTY_TEXTS[kind] ?? "Todavía no tiene chunks (se está procesando o falló)."}</p>`}`;
     article.classList.toggle("plain", !state.showChunkTints);
   }
 
